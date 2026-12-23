@@ -280,14 +280,14 @@ table.tbl td.top-cell{vertical-align:top}
   function norm(v){return s(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d')}
 
   function emptyDB(){return {peopleCot:[],peopleHinh:[],positions:[],records:[],rutCot:[],logoUrl:LOGO_URL}}
-  var DB=emptyDB(), PENDING_DELETED_PHOTOS=[], ADMIN_PIN='';
+  var DB=emptyDB(), PENDING_DELETED_PHOTOS=[], ADMIN_PIN='', SEARCH_TIMER=null;
 
   var S={
     mode:'devotee',authed:false,tab:'overview',
     q:'',filt:'all',aq:'',
     posStatus:'all', posQ:'',
     pages:{devotee:1,cot:1,hinh:1,peopleCot:1,peopleHinh:1,posCot:1,posHinh:1,rut:1},
-    dlg:null,arm:null,armRut:null,msg:'',
+    dlg:null,arm:null,armRut:null,armPerson:null,msg:'',
     statCtx:null,selectedIds:{},
     qrView:null
   };
@@ -419,6 +419,22 @@ table.tbl td.top-cell{vertical-align:top}
         exRec=r; pObj=matches[i]; break;
       }
     }
+    if(!exRec){
+      var zNorm=s(zone).toUpperCase(), parsed=parseLoSo(loRaw);
+      var oNorm=parsed.o, dNorm=parsed.d;
+      for(var j=0;j<DB.records.length;j++){
+        var rr=DB.records[j];
+        if(rr.type!==type || String(rr.id)===String(ignoreRid)) continue;
+        var rp=pos(rr.pid,type);
+        if(!rp) continue;
+        var rz=s(type==='hinh'?(rp.tu||'A'):(rp.lau||'1')).toUpperCase();
+        var ro=s(rp.o||'').toUpperCase().replace(/\s+/g,'');
+        var rd=s(rp.d||'').toUpperCase();
+        if(rz===zNorm && ((oNorm && ro===oNorm) || (dNorm && rd===dNorm && parseSlotNum(rp)===parsed.slot))){
+          exRec=rr; pObj=rp; break;
+        }
+      }
+    }
     if(exRec){
       var isDC = exRec.status==='datcho' || norm(exRec.statusText||'').indexOf('dat cho')>-1;
       return {
@@ -494,14 +510,8 @@ table.tbl td.top-cell{vertical-align:top}
     if(!recs.length){
       return h+'<div class="empty">Hiện chưa có hồ sơ nào được ghi nhận.</div>';
     }
-    h+='<div class="tbl-wrap"><table class="tbl"><thead><tr><th>STT</th><th>Họ và tên</th><th>Pháp danh</th><th>Năm sinh</th><th>Ngày mất (AL)</th><th>'+(isHinh?'Tủ':'Lầu')+'</th><th>Dãy</th><th>Tình trạng</th><th>Ngày KT</th></tr></thead><tbody>';
-    recs.forEach(function(r,i){
-      var p=pos(r.pid,qr.type)||{};
-      h+='<tr><td>'+(i+1)+'</td><td><strong>'+esc(recName(r))+'</strong></td><td>'+esc(r.pd||'—')+'</td><td>'+esc(r.sanh||'—')+'</td><td>'+esc(r.matAL||r.mat||'—')+'</td>'
-        +'<td>'+esc(isHinh?(p.tu||'—'):(p.lau||'—'))+'</td><td>'+esc(dayText(p)||'—')+'</td>'
-        +'<td>'+esc(r.status==='datcho'?'Đặt chỗ':TYPES[qr.type].have)+'</td><td>'+esc(r.ngayKT||'—')+'</td></tr>';
-    });
-    return h+'</tbody></table></div>';
+    h+='<div class="cards">'+recs.map(devoteeCard).join('')+'</div>';
+    return h;
   }
 
   function devoteeCard(r){
@@ -633,7 +643,7 @@ table.tbl td.top-cell{vertical-align:top}
       pg.slice.forEach(function(r){
         var m=person(r.mid,r.type),p=pos(r.pid,r.type);
         h+='<article class="row"><div class="ph">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':esc((s(r.name||'?').split(/\s+/).pop()||'?')[0]))+'</div>'
-          +'<div style="min-width:0"><div class="rn">'+esc(recName(r))+' <span class="badge b-type">ID '+esc(r.id)+'</span></div><div class="meta"><span>PD: '+esc(r.pd||'—')+'</span><span>Sinh: '+esc(r.sanh||'—')+'</span><span>Mất: '+esc(r.mat||'—')+'</span><span>'+(m?'NT: '+esc(m.name):'Chưa có NT')+'</span></div></div>'
+          +'<div style="min-width:0"><div class="rn">'+esc(recName(r))+' <span class="badge b-type">ID '+esc(r.id)+'</span></div><div class="meta"><span>PD: '+esc(r.pd||'—')+'</span><span>Sinh: '+esc(r.sanh||'—')+'</span><span>Mất: '+esc(r.mat||'—')+'</span><span>'+(m?'<button type="button" class="link-btn" data-act="jump_person" data-type="'+type+'" data-id="'+esc(m.id)+'">NT ID '+esc(m.id)+': '+esc(m.name)+'</button>':'Chưa có NT')+'</span></div></div>'
           +'<div class="side"><span class="badge b-'+r.status+'">'+esc(posLabel(p))+'</span><span class="acts">'
           +'<button type="button" class="btn small" data-act="edit" data-type="'+type+'" data-id="'+r.id+'">Sửa</button>'
           +'<button type="button" class="btn small ok" data-act="printone" data-type="'+type+'" data-id="'+r.id+'">In giấy</button>'
@@ -659,7 +669,8 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div><div class="rn">'+esc(p.name)+' <span class="badge b-type">ID '+esc(p.id)+'</span> <span class="badge b-co">'+TYPES[ty].label+': '+recs.length+'</span></div>'
         +'<div class="meta"><span>SĐT: '+esc(p.phone||'—')+'</span><span>CCCD: '+esc(p.cccd||'—')+'</span><span>Địa chỉ: '+esc(p.addr||'—')+'</span></div></div>'
         +'<div class="acts"><button type="button" class="btn small ok" data-act="openstat" data-type="'+ty+'" data-id="'+p.id+'">Thống kê &amp; In</button>'
-        +'<button type="button" class="btn small" data-act="editperson" data-type="'+ty+'" data-id="'+p.id+'">Sửa</button></div></div></article>';
+        +'<button type="button" class="btn small" data-act="editperson" data-type="'+ty+'" data-id="'+p.id+'">Sửa</button> '
+        +'<button type="button" class="btn small danger" data-act="delperson" data-type="'+ty+'" data-id="'+p.id+'">'+(S.armPerson===(ty+':'+p.id)?'Xác nhận':'Xóa')+'</button></div></div></article>';
     });
     return h+'</div>'+pagerHTML(pKey,pg);
   }
@@ -816,12 +827,17 @@ table.tbl td.top-cell{vertical-align:top}
         }
       });
       if(!changed) return pXml;
-      // Ghi nội dung đã thay vào run đầu tiên có <w:t>, xóa text ở các run sau để không lặp
+      nextCombined=nextCombined.replace(/[{}]/g,'');
       var replaced=false;
       return pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml){
         if(!/<w:t[^>]*>/.test(rXml)) return rXml;
         if(!replaced){
           replaced=true;
+          if(/<w:rPr\b[^>]*>/.test(rXml)){
+            if(!/<w:b[\s\/>]/.test(rXml)) rXml=rXml.replace(/(<w:rPr\b[^>]*>)/,'$1<w:b/>');
+          }else{
+            rXml=rXml.replace(/(<w:r\b[^>]*>)/,'$1<w:rPr><w:b/></w:rPr>');
+          }
           return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1'+nextCombined+'$2');
         }
         return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1$2');
@@ -1259,8 +1275,8 @@ table.tbl td.top-cell{vertical-align:top}
 
   app.addEventListener('input',function(e){
     var t=e.target;
-    if(t.id==='q'){S.q=t.value;S.pages.devotee=1;keepFocus('q')}
-    else if(t.id==='aq'){S.aq=t.value;S.pages[S.tab]=1;keepFocus('aq')}
+    if(t.id==='q'){S.q=t.value;S.pages.devotee=1;clearTimeout(SEARCH_TIMER);SEARCH_TIMER=setTimeout(function(){keepFocus('q')},220)}
+    else if(t.id==='aq'){S.aq=t.value;S.pages[S.tab]=1;clearTimeout(SEARCH_TIMER);SEARCH_TIMER=setTimeout(function(){keepFocus('aq')},220)}
     else if(t.id==='posQ'){S.posQ=t.value;S.pages[S.tab==='posHinh'?'posHinh':'posCot']=1;keepFocus('posQ')}
     else if(t.id==='posZoneQ'){S.posZoneQ=t.value;}
     else if(t.id==='posDayQ'){S.posDayQ=t.value;}
@@ -1313,7 +1329,17 @@ table.tbl td.top-cell{vertical-align:top}
     else if(a==='edit'){var er=DB.records.filter(function(x){return x.type===type&&String(x.id)===String(id)})[0];if(er){S.dlg=recDialog(er,false);render()}}
     else if(a==='cell'||a==='poscell'){var p=pos(id,type),ex=recAt(id,type);if(ex)S.dlg=recDialog(ex,false);else{var nid2=nextNumericId(DB.records.filter(function(r){return r.type===p.type}));S.dlg=recDialog({id:nid2,type:p.type,name:'',pd:'',sanh:'',mat:'',matAL:'',matDL:'',ngayBD:'',ngayKT:'',tuoi:'',pid:p.id,mid:'',status:'co',photo:'',link:''},true)}render()}
     else if(a==='newperson'){var pty=type||'cot';S.dlg=personDialog({id:nextReusablePersonId(peopleOf(pty)),name:'',pd:'',dob:'',cccd:'',cccdDate:'',cccdPlace:'',addr:'',phone:''},pty,true);render()}
+    else if(a==='jump_person'){S.tab=(type==='hinh'?'peopleHinh':'peopleCot');S.statCtx={id:id,type:type};S.selectedIds={};S.aq='';render()}
     else if(a==='editperson'){var ep=person(id,type);if(ep){S.dlg=personDialog(ep,type,false);render()}}
+    else if(a==='delperson'){
+      var pk=(type||'cot')+':'+id;
+      if(S.armPerson===pk){
+        DB.records.forEach(function(r){if(r.type===type&&String(r.mid)===String(id))r.mid='';});
+        setPeopleOf(type,peopleOf(type).filter(function(x){return String(x.id)!==String(id)}));
+        if(S.statCtx&&String(S.statCtx.id)===String(id)&&S.statCtx.type===type)S.statCtx=null;
+        S.armPerson=null;save();S.msg='Đã xóa người thân ID '+id+'.';render();
+      }else{S.armPerson=pk;render()}
+    }
     else if(a==='openstat'){S.statCtx={id:id,type:type};S.selectedIds={};render()}
     else if(a==='closestat'){S.statCtx=null;S.selectedIds={};render()}
     else if(a==='printone'){var tr=DB.records.filter(function(x){return x.type===type&&String(x.id)===String(id)})[0];if(tr)printDocs(type,tr.mid,[String(tr.id)])}
