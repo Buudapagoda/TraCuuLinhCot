@@ -1,9 +1,16 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tra cứu Linh - Cốt | Chùa Bửu Đà</title>
-<link rel="icon" href="./Logo.jpg">
-<link rel="apple-touch-icon" href="./Logo.jpg">
+<link rel="icon" type="image/jpeg" href="./Logo.jpg">
+<link rel="icon" type="image/png" href="./logo_Chua_Circle.png">
+<link rel="apple-touch-icon" href="./logo_Chua_Circle.png">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#121311">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chùa Bửu Đà">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700&display=swap"></noscript>
 <style>
 :root{
   --bg:#121311; --surface:#1B221E; --ink:#F2EFE6; --muted:#B8B2A4; --line:#3A3424;
@@ -228,9 +235,6 @@ table.tbl td.top-cell{vertical-align:top}
   table.tbl td.col-act .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.7/dist/pizzip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.50.1/build/docxtemplater.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 </head><body>
 <header class="top">
   <div class="top-in">
@@ -256,7 +260,7 @@ table.tbl td.top-cell{vertical-align:top}
 
 <script>
 (function(){
-  var LS='buuda-qlc-v2';
+  var LS='buuda-qlc-v2', LS_PUBLIC='buuda-public-cache-v1';
   var PAGE_SIZE=20, LATEST_LIMIT=6;
   var API_URL='https://script.google.com/macros/s/AKfycby2jC-DW0pOm77uRdN5sqFFG-2f0yVHrByYQ2IhnNJ19wrDAOSWXazHtGdgIVFTuOU/exec';
   var LOGO_URL='./logo_Chua_Circle.png';
@@ -281,10 +285,12 @@ table.tbl td.top-cell{vertical-align:top}
 
   function emptyDB(){return {peopleCot:[],peopleHinh:[],positions:[],records:[],rutCot:[],logoUrl:LOGO_URL}}
   var DB=emptyDB(), PENDING_DELETED_PHOTOS=[], ADMIN_PIN='', SEARCH_TIMER=null;
+  var DATA_READY=false, DATA_LOADING=false, CACHE_MODE='', LOAD_ERROR='', LOAD_ID=0;
+  var CACHE_LIMIT=2500000; // giới hạn bản lưu nhẹ, không chứa dữ liệu người thân
 
   var S={
     mode:'devotee',authed:false,tab:'overview',
-    q:'',filt:'all',aq:'',
+    q:'',qDraft:'',filt:'all',aq:'',
     posStatus:'all', posQ:'',
     pages:{devotee:1,cot:1,hinh:1,peopleCot:1,peopleHinh:1,posCot:1,posHinh:1,rut:1},
     dlg:null,arm:null,armRut:null,armPerson:null,msg:'',
@@ -318,7 +324,75 @@ table.tbl td.top-cell{vertical-align:top}
   }
 
   function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){}}
-  function loadLocal(){try{var j=localStorage.getItem(LS);if(j){var o=JSON.parse(j);if(o&&o.positions){DB=Object.assign(emptyDB(),o);return true}}}catch(e){}return false}
+  // Chỉ lưu các trường cơ bản của hồ sơ người mất để hiển thị nhanh.
+  // Không lưu SĐT, CCCD, địa chỉ, phiếu rút hay toàn bộ dữ liệu quản trị trong bộ nhớ tra cứu.
+  function publicSnapshot(source,latestOnly){
+    var list=(source.records||[]).filter(function(r){return r.name&&(r.type==='cot'||r.type==='hinh')});
+    if(latestOnly){
+      var cot=list.filter(function(r){return r.type==='cot'}).slice(-LATEST_LIMIT);
+      var hinh=list.filter(function(r){return r.type==='hinh'}).slice(-LATEST_LIMIT);
+      list=cot.concat(hinh);
+    }
+    var wanted=Object.create(null);
+    var records=list.map(function(r){
+      var x={};
+      ['id','type','name','pd','sanh','mat','matAL','matDL','tuoi','ngayBD','ngayKT','pid','status','link'].forEach(function(k){if(r[k]!=null)x[k]=r[k]});
+      // Không lưu ảnh base64 dung lượng lớn; đường dẫn ảnh sẽ được lấy lại sau đồng bộ.
+      x.photo=/^(https?:|\.\/)/i.test(s(r.photo))&&s(r.photo).length<1500?s(r.photo):'';
+      wanted[r.type+':'+String(r.pid)]=true;
+      return x;
+    });
+    var positions=(source.positions||[]).filter(function(p){return wanted[p.type+':'+String(p.id)]}).map(function(p){
+      var x={};['id','type','lau','tu','d','o','slotNum'].forEach(function(k){if(p[k]!=null)x[k]=p[k]});return x;
+    });
+    return {version:1,mode:latestOnly?'latest':'all',records:records,positions:positions,at:Date.now()};
+  }
+  function cachePublic(source){
+    try{
+      var snap=publicSnapshot(source,false), raw=JSON.stringify(snap);
+      if(raw.length<=CACHE_LIMIT){
+        try{localStorage.setItem(LS_PUBLIC,raw);return true}catch(e){}
+      }
+      localStorage.setItem(LS_PUBLIC,JSON.stringify(publicSnapshot(source,true)));return true;
+    }catch(e){return false}
+  }
+  function loadPublicCache(){
+    try{
+      var raw=localStorage.getItem(LS_PUBLIC), snap=raw?JSON.parse(raw):null;
+      if(!snap||snap.version!==1||!Array.isArray(snap.records)||!Array.isArray(snap.positions)){
+        // Bản cũ đã lưu trong trình duyệt; lấy riêng dữ liệu tra cứu, không lấy thông tin cá nhân.
+        var old=localStorage.getItem(LS);old=old?JSON.parse(old):null;
+        if(old&&Array.isArray(old.records)&&Array.isArray(old.positions))snap=publicSnapshot(old,false);
+        else return false;
+      }
+      DB=Object.assign(emptyDB(),{records:snap.records,positions:snap.positions});
+      CACHE_MODE=snap.mode==='latest'?'latest':'all';return true;
+    }catch(e){return false}
+  }
+  function cloudNotice(){
+    if(DATA_LOADING)return CACHE_MODE?
+      (CACHE_MODE==='latest'?'Đang hiển thị hồ sơ mới nhất đã lưu lần trước; đang tải dữ liệu đầy đủ...':'Đang hiển thị dữ liệu lần trước; đang đồng bộ Google Sheet...'):
+      'Đang tải dữ liệu từ Google Sheet... Bạn có thể nhập nội dung tìm kiếm trước.';
+    if(LOAD_ERROR&&DATA_READY)return 'Chưa đồng bộ được Google Sheet. Đang hiển thị dữ liệu của lần tải gần nhất.';
+    if(LOAD_ERROR)return CACHE_MODE?'Chưa kết nối được Google Sheet. Đang hiển thị '+(CACHE_MODE==='latest'?'một số hồ sơ mới nhất đã lưu.':'dữ liệu lần trước.'):'Chưa tải được dữ liệu từ Google Sheet. Vui lòng thử lại sau.';
+    return '';
+  }
+  function refreshCloudView(){
+    var note=document.getElementById('cloudNotice'),notice=cloudNotice();
+    if(note){note.textContent=notice;note.hidden=!notice}
+    // Chỉ thay phần kết quả, không thay ô đang gõ (giữ nguyên bàn phím và bộ gõ tiếng Việt).
+    if(S.mode==='devotee'&&!S.qrView&&!S.dlg){
+      var results=document.getElementById('devResults');
+      if(results){results.innerHTML=devoteeResults();return}
+    }
+    // Không làm mất PIN đang nhập khi dữ liệu tải xong.
+    if(S.mode==='admin'&&!S.authed&&S.dlg&&S.dlg.kind==='pin')return;
+    if(S.dlg&&S.dlg.kind==='detail'&&DATA_READY){
+      var d=S.dlg, fresh=DB.records.filter(function(r){return r.type===d.recordType&&String(r.id)===String(d.recordId)})[0];
+      S.dlg=fresh?detailDialog(fresh):null;
+    }
+    render();
+  }
 
   function save(){
     saveLocal();applyLogos();
@@ -348,17 +422,32 @@ table.tbl td.top-cell{vertical-align:top}
       }).catch(function(){});
   }
   function loadCloud(){
-    loadLocal();applyLogos();
-    if(!API_URL){render();return}
-    S.msg='Đang tải dữ liệu...';render();
+    var requestId=++LOAD_ID;
+    // Không bao giờ dùng bản lưu rút gọn cho các thao tác ghi quản trị.
+    if(!DATA_READY&&!CACHE_MODE)loadPublicCache();
+    applyLogos();
+    try{var initialStats=localStorage.getItem('buuda-stats-'+todayKey());if(initialStats!=null&&!isNaN(parseInt(initialStats,10)))STATS_TODAY=parseInt(initialStats,10)}catch(e){}
+    if(!API_URL){DATA_LOADING=false;refreshCloudView();return}
+    DATA_LOADING=true;LOAD_ERROR='';S.msg='';
+    refreshCloudView();
     fetch(API_URL).then(function(r){return r.json()}).then(function(res){
-      if(res&&res.ok){
-        DB={peopleCot:res.peopleCot||res.people||[],peopleHinh:res.peopleHinh||[],positions:res.positions||[],records:res.records||[],rutCot:res.rutCot||[],logoUrl:LOGO_URL||res.logoUrl||DB.logoUrl||''};
-        if(res.statsToday!=null&&!isNaN(parseInt(res.statsToday,10)))STATS_TODAY=parseInt(res.statsToday,10);
-        saveLocal();applyLogos();S.msg='';
-      }else S.msg='Lỗi tải Sheet: '+(res&&res.error||'');
-      render();trackDailyStats();
-    }).catch(function(){S.msg='Chưa kết nối được Sheet, đang hiển thị bản lưu tạm.';render();trackDailyStats()});
+      if(requestId!==LOAD_ID)return;
+      if(!res||!res.ok||!Array.isArray(res.records)||!Array.isArray(res.positions)||
+         !(Array.isArray(res.peopleCot)||Array.isArray(res.people))||!Array.isArray(res.peopleHinh)||!Array.isArray(res.rutCot))throw new Error((res&&res.error)||'Dữ liệu tải không đầy đủ');
+      DB={peopleCot:res.peopleCot||res.people||[],peopleHinh:res.peopleHinh||[],positions:res.positions,records:res.records,rutCot:res.rutCot||[],logoUrl:LOGO_URL||res.logoUrl||DB.logoUrl||''};
+      if(res.statsToday!=null&&!isNaN(parseInt(res.statsToday,10)))STATS_TODAY=parseInt(res.statsToday,10);
+      DATA_READY=true;DATA_LOADING=false;CACHE_MODE='';LOAD_ERROR='';applyLogos();
+      refreshCloudView();
+      var countEl=document.getElementById('visitCountVal');if(countEl&&STATS_TODAY!=null)countEl.textContent=STATS_TODAY;
+      var snapshot=DB;
+      var writeCache=function(){if(requestId===LOAD_ID&&DB===snapshot)cachePublic(snapshot)};
+      if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(writeCache,{timeout:1500});
+      else setTimeout(writeCache,0);
+      trackDailyStats();
+    }).catch(function(e){
+      if(requestId!==LOAD_ID)return;
+      DATA_LOADING=false;LOAD_ERROR=s(e&&e.message)||'Lỗi tải dữ liệu';refreshCloudView();trackDailyStats();
+    });
   }
 
   function peopleOf(type){return type==='hinh'?DB.peopleHinh:DB.peopleCot}
@@ -392,11 +481,12 @@ table.tbl td.top-cell{vertical-align:top}
     var x=norm(v).replace(/^(lau|tu|tang|khu)\s*/,'').trim();
     return x;
   }
+  // Chỉ bỏ tiền tố khi là từ riêng; mã O80, LO12... phải giữ nguyên.
+  function normLoVal(v){return norm(v).replace(/^(day|lo|so|o)(?:\s+|:\s*)/,'').replace(/\s+/g,'')}
   function findMatchingPositions(type,zone,loRaw){
     var isHinh=(type==='hinh');
     var zn=normZoneVal(zone,isHinh);
-    var loN=norm(loRaw).replace(/^(day|lo|so|o)\s*/,'').replace(/\s+/g,'');
-    var parsed=parseLoSo(loN);
+    var loN=normLoVal(loRaw);
     return DB.positions.filter(function(p){
       if(p.type!==type)return false;
       var pz=normZoneVal(isHinh?(p.tu||'A'):(p.lau||'1'),isHinh);
@@ -415,52 +505,41 @@ table.tbl td.top-cell{vertical-align:top}
       return pz===zone&&s(p.d).toUpperCase()===d&&parseSlotNum(p)===slotNum;
     })[0]||null;
   }
-  function getPosState(type,zone,loRaw,ignoreRid){
+  // Kiểm tra bằng ID vị trí gốc; không coi hồ sơ đang sửa là người chiếm chỗ khác.
+  function getPosState(type,zone,loRaw,ownRid,preferredPid){
     var matches=findMatchingPositions(type,zone,loRaw);
+    var preferred=matches.filter(function(p){return preferredPid && String(p.id)===String(preferredPid)})[0];
+    if(preferred) matches=[preferred];
+    else if(matches.length>1){
+      // Nếu nhập đúng mã ô (o), ưu tiên ô đó thay vì cả dãy.
+      var code=normLoVal(loRaw);
+      var exact=matches.filter(function(p){return norm(p.o||'').replace(/\s+/g,'')===code});
+      if(exact.length===1)matches=exact;
+    }
     var pObj=matches[0]||null;
-    var exRec=null;
-    for(var i=0;i<matches.length;i++){
-      var r=recAt(matches[i].id,type);
-      if(r && !(r.type===type && String(r.id)===String(ignoreRid))){
-        exRec=r; pObj=matches[i]; break;
-      }
-    }
-    if(!exRec){
-      var zNorm=s(zone).toUpperCase(), parsed=parseLoSo(loRaw);
-      var oNorm=parsed.o, dNorm=parsed.d;
-      for(var j=0;j<DB.records.length;j++){
-        var rr=DB.records[j];
-        if(rr.type!==type || String(rr.id)===String(ignoreRid)) continue;
-        var rp=pos(rr.pid,type);
-        if(!rp) continue;
-        var rz=s(type==='hinh'?(rp.tu||'A'):(rp.lau||'1')).toUpperCase();
-        var ro=s(rp.o||'').toUpperCase().replace(/\s+/g,'');
-        var rd=s(rp.d||'').toUpperCase();
-        var rpSlot=parseSlotNum(rp);
-        if(rz===zNorm && ((oNorm && ro===oNorm) || (dNorm && !parsed.hasNum && (rd===dNorm || ro===dNorm)) || (dNorm && parsed.hasNum && rd===dNorm && rpSlot===parsed.slot))){
-          exRec=rr; pObj=rp; break;
-        }
-      }
-    }
-    if(exRec){
-      var isDC = exRec.status==='datcho' || norm(exRec.statusText||'').indexOf('dat cho')>-1;
-      return {
-        exists:true, pos:pObj, rec:exRec,
-        state: isDC ? 'datcho' : 'co',
-        label: isDC ? 'Đặt chỗ' : TYPES[type].have
-      };
-    }
+    if(matches.length>1)return {exists:true,pos:null,rec:null,state:'ambiguous',label:'Có nhiều vị trí cùng mã'};
     if(pObj){
+      var linked=DB.records.filter(function(r){return r.type===type && String(r.pid)===String(pObj.id)});
+      var other=linked.filter(function(r){return ownRid==null || String(r.id)!==String(ownRid)})[0];
+      if(other){
+        var isDC=other.status==='datcho'||norm(other.statusText||'').indexOf('dat cho')>-1;
+        return {exists:true,pos:pObj,rec:other,state:isDC?'datcho':'co',label:isDC?'Đặt chỗ':TYPES[type].have};
+      }
+      var own=linked.filter(function(r){return ownRid!=null && String(r.id)===String(ownRid)})[0];
+      if(own)return {exists:true,pos:pObj,rec:own,state:'own',label:'Vị trí hiện tại'};
+      // Khi không có hồ sơ liên kết, vẫn tôn trọng trạng thái báo bận từ Sheet.
       var stRaw=norm((pObj.statusText||'')+' '+(pObj.status||''));
-      if(stRaw.indexOf('dat cho')>-1 || stRaw.indexOf('datcho')>-1){
+      if(stRaw.indexOf('dat cho')>-1 || stRaw.indexOf('datcho')>-1)
         return {exists:true,pos:pObj,rec:null,state:'datcho',label:'Đặt chỗ'};
-      }
-      if(stRaw.indexOf('da co')>-1 || stRaw.indexOf('daco')>-1){
+      if(stRaw.indexOf('da co')>-1 || stRaw.indexOf('daco')>-1 || s(pObj.status)==='co')
         return {exists:true,pos:pObj,rec:null,state:'co',label:TYPES[type].have};
-      }
       return {exists:true,pos:pObj,rec:null,state:'free',label:'Trống'};
     }
     return {exists:false,pos:null,rec:null,state:'new',label:'Trống (chưa có trong DS — sẽ tự tạo)'};
+  }
+  function setPositionStatus(p,type,status){
+    p.status=status;
+    p.statusText=status==='free'?'Trống':(status==='datcho'?'Đặt chỗ':TYPES[type].have);
   }
   function cleanupOrphanPerson(mid,type){
     if(!mid)return false;
@@ -494,15 +573,39 @@ table.tbl td.top-cell{vertical-align:top}
     document.getElementById('hdrCtrl').innerHTML=h;
   }
 
+  function searchWords(v){
+    return s(v).normalize('NFC').toLowerCase().split(/[^0-9a-z\u00C0-\u024F\u1E00-\u1EFF]+/i).filter(Boolean);
+  }
+  function publicNameMatch(value,queryWords){
+    var words=searchWords(value);
+    for(var i=0;i+queryWords.length<=words.length;i++){
+      var ok=queryWords.every(function(q,j){
+        return q!==norm(q)?words[i+j]===q:norm(words[i+j])===q;
+      });
+      if(ok)return true;
+    }
+    return false;
+  }
   function recMatch(r,q,adminSide){
     var n=norm(q);if(!n)return true;
-    var h=norm(r.name+' '+r.pd+' '+r.sanh+' '+r.mat+' '+r.matDL);
+    if(!adminSide){
+      var entered=s(q).normalize('NFC').toLowerCase();
+      if(entered!==n){
+        // Có dấu: khớp nguyên từ/cụm từ, giữ chữ và thanh điệu đã nhập.
+        // Ví dụ Hạnh không khớp Hanh, Thanh, Nghạnh.
+        var queryWords=searchWords(entered);
+        if(queryWords.length)return publicNameMatch(r.name,queryWords)||publicNameMatch(r.pd,queryWords);
+      }
+    }
+    // Không dấu: giữ tìm kiếm rộng như cũ, kể cả năm sinh/mất. Quản trị không đổi.
+    var h=norm([r.name,r.pd,r.sanh,r.mat,r.matDL].map(s).join(' '));
     if(adminSide){h+=' '+norm(r.id);var m=person(r.mid,r.type);if(m)h+=' '+norm(m.name+' '+m.phone+' '+m.cccd)}
     return h.indexOf(n)>-1;
   }
 
   // Giao diện CHỈ XEM khi quét mã QR trên đơn đăng ký
   function qrReadOnlyView(qr){
+    if(!DATA_READY)return '<div class="bar"><button type="button" class="btn small" data-act="exitqr">← Quay về tra cứu</button></div><div class="empty">'+(DATA_LOADING?'Đang tải hồ sơ theo mã QR...':'Chưa tải được hồ sơ theo mã QR. Vui lòng thử lại.')+'</div>';
     var mp=person(qr.mid,qr.type);
     var recs=recsOfPerson(qr.mid,qr.type);
     var isHinh=(qr.type==='hinh');
@@ -525,7 +628,7 @@ table.tbl td.top-cell{vertical-align:top}
     var p=pos(r.pid,r.type),isHinh=(r.type==='hinh');
     var init=(s(r.name||'?').split(/\s+/).pop()||'?')[0];
     var frameSrc=isHinh?'./NenHT.png':'./Nen.PNG';
-    var ph=(r.photo?'<img class="photo-main" alt="'+esc(recName(r))+'" src="'+esc(r.photo)+'">':esc(init))+'<img class="frame-ov" alt="" src="'+esc(frameSrc)+'" onerror="this.style.display=\'none\'">';
+    var ph=(r.photo?'<img class="photo-main" loading="lazy" decoding="async" alt="'+esc(recName(r))+'" src="'+esc(r.photo)+'">':esc(init))+'<img class="frame-ov" alt="" src="'+esc(frameSrc)+'" onerror="this.style.display=\'none\'">';
     return '<article class="card '+(isHinh?'hinh':'cot')+'">'
       +'<div class="c-ph">'+ph+'<span class="c-tag">'+esc(TYPES[r.type].badge)+'</span></div>'
       +'<div style="min-width:0"><div class="c-name">'+esc(recName(r))+'</div>'
@@ -536,12 +639,21 @@ table.tbl td.top-cell{vertical-align:top}
   }
 
   function devotee(){
-    var qTrim=s(S.q);
     var h='<section class="hero"><h2>TRA CỨU NGƯỜI THÂN</h2><p class="quote">"Người còn thương nhớ là còn hiện hữu trong trái tim chúng ta."</p>'
       +'<div class="chips">'+[['all','Tất cả'],['cot','Tro Cốt'],['hinh','Hình Thờ']].map(function(c){return '<button type="button" class="chip" data-act="filt" data-v="'+c[0]+'" aria-pressed="'+(S.filt===c[0])+'">'+c[1]+'</button>'}).join('')+'</div>'
-      +'<form class="search-bar" id="devSearchForm"><input type="search" id="q" placeholder="Nhập họ tên, pháp danh hoặc năm mất..." value="'+esc(S.q)+'" autocomplete="off"><button type="submit">Tìm kiếm</button></form>'
-      +'<div class="subhint">Quý Phật tử có thể gõ tiếng Việt không dấu hoặc chỉ cần nhập năm sinh/mất để tra cứu nhanh. <span class="visit-pill">Lượt truy cập hôm nay: <strong id="visitCountVal">'+(STATS_TODAY!=null?STATS_TODAY:'—')+'</strong></span></div></section>';
+      +'<form class="search-bar" id="devSearchForm"><input type="search" id="q" name="q" placeholder="Nhập họ tên, pháp danh hoặc năm mất..." value="'+esc(S.qDraft)+'" autocomplete="off" enterkeyhint="search"><button type="submit">Tìm kiếm</button></form>'
+      +'<div class="subhint">Nhập tên có dấu để tìm chính xác, không dấu để tìm rộng. Bấm Enter hoặc Tìm kiếm. <span class="visit-pill">Lượt truy cập hôm nay: <strong id="visitCountVal">'+(STATS_TODAY!=null?STATS_TODAY:'—')+'</strong></span></div></section>';
 
+    return h+'<div id="devResults">'+devoteeResults()+'</div>';
+  }
+
+  function devoteeResults(){
+    var qTrim=s(S.q);
+    var h='';
+    if(!DATA_READY&&!CACHE_MODE){
+      return '<div class="empty">'+(DATA_LOADING?'Đang tải danh sách hồ sơ...':'Chưa tải được danh sách hồ sơ.')+'</div>';
+    }
+    var emptyText=DATA_READY?'Không thấy hồ sơ nào khớp.':(CACHE_MODE==='latest'?'Chưa thấy trong bản lưu một số hồ sơ mới nhất.':'Chưa thấy trong bản lưu lần trước.');
     if(!qTrim){
       if(S.filt==='all'||S.filt==='cot'){
         var cList=DB.records.filter(function(r){return r.type==='cot'&&r.name}).slice().reverse().slice(0,LATEST_LIMIT);
@@ -556,13 +668,13 @@ table.tbl td.top-cell{vertical-align:top}
     var rs=DB.records.filter(function(r){return (S.filt==='all'||r.type===S.filt)&&r.name&&recMatch(r,S.q,false)}).slice().reverse();
     var pg=paginate(rs,'devotee');
     return h+'<div class="sec-head"><h3>Danh sách hồ sơ</h3><span>'+pg.total+' kết quả</span></div>'
-      +'<div class="cards">'+(pg.slice.length?pg.slice.map(devoteeCard).join(''):'<div class="empty" style="grid-column:1/-1">Không thấy hồ sơ nào khớp.</div>')+'</div>'+pagerHTML('devotee',pg);
+      +'<div class="cards">'+(pg.slice.length?pg.slice.map(devoteeCard).join(''):'<div class="empty" style="grid-column:1/-1">'+esc(emptyText)+'</div>')+'</div>'+pagerHTML('devotee',pg);
   }
 
   function detailDialog(r){
     var m=person(r.mid,r.type),p=pos(r.pid,r.type),isHinh=(r.type==='hinh');
     var init=(s(r.name||'?').split(/\s+/).pop()||'?')[0];
-    return{html:function(){
+    return{kind:'detail',recordId:r.id,recordType:r.type,html:function(){
       return '<div class="ov"><div class="dlg">'
         +'<div class="dlg-hd"><h2>HỒ SƠ LƯU TRỮ '+(isHinh?'HÌNH THỜ':'TRO CỐT')+'</h2><button type="button" class="btn small" data-act="closedlg">✕ Đóng lại</button></div>'
         +'<div class="detail-layout">'
@@ -577,7 +689,7 @@ table.tbl td.top-cell{vertical-align:top}
             +'<div class="detail-row"><span>Ngày bắt đầu:</span><strong>'+esc(r.ngayBD||'—')+'</strong></div>'
             +'<div class="detail-row"><span>Ngày kết thúc:</span><strong>'+esc(r.ngayKT||'—')+'</strong></div>'
             +'<div class="detail-row"><span>Vị trí an vị:</span><strong>'+esc(posLabel(p))+'</strong></div>'
-            +'<div class="detail-row"><span>Người thân:</span><strong>'+esc(m&&m.name?m.name:'Chưa cập nhật')+'</strong></div>'
+            +'<div class="detail-row"><span>Người thân:</span><strong>'+esc(!DATA_READY?'Chờ tải dữ liệu':(m&&m.name?m.name:'Chưa cập nhật'))+'</strong></div>'
           +'</div>'
         +'</div>'
         +'<div class="detail-actions">'
@@ -622,6 +734,9 @@ table.tbl td.top-cell{vertical-align:top}
     if(!S.authed){
       S.dlg={kind:'pin',html:function(){return '<div class="ov"><form class="dlg" id="pinf" style="max-width:420px"><div class="dlg-hd"><h2>Đăng nhập quản trị</h2></div><label class="lab">Mã quản trị<input type="password" id="focus-first" autocomplete="off"></label><div class="err" id="pinerr"></div><div class="foot"><button type="button" class="btn" data-act="cancelpin">Hủy</button><button class="btn primary" type="submit">Vào quản trị</button></div></form></div>'}};
       return '<div class="empty">Vui lòng đăng nhập quản trị.</div>';
+    }
+    if(!DATA_READY||DATA_LOADING){
+      return '<div class="empty">'+(DATA_LOADING?'Đang tải đầy đủ dữ liệu quản trị. Vui lòng chờ...':'Chưa tải đủ dữ liệu quản trị. Bấm Tải lại Sheet để tiếp tục.')+'</div>';
     }
     var tabs=[
       ['cot','Quản lý Cốt'],
@@ -923,6 +1038,20 @@ table.tbl td.top-cell{vertical-align:top}
     }catch(e){}
   }
 
+  var WORD_SCRIPTS={};
+  function loadWordScript(globalName,url){
+    if(window[globalName])return Promise.resolve();
+    if(!WORD_SCRIPTS[globalName]){
+      WORD_SCRIPTS[globalName]=new Promise(function(resolve,reject){
+        var tag=document.createElement('script');
+        tag.src=url;tag.async=true;
+        tag.onload=function(){if(window[globalName])resolve();else reject(new Error('Thiếu '+globalName))};
+        tag.onerror=function(){reject(new Error('Không tải được '+globalName))};
+        document.head.appendChild(tag);
+      }).catch(function(err){delete WORD_SCRIPTS[globalName];throw err});
+    }
+    return WORD_SCRIPTS[globalName];
+  }
   function downloadDocxFromTemplate(type, mid, recordIds, fallbackHtmlFn){
     var mp=person(mid,type)||{};
     var recs=DB.records.filter(function(r){return r.type===type&&recordIds.indexOf(String(r.id))>-1});
@@ -984,7 +1113,9 @@ table.tbl td.top-cell{vertical-align:top}
 
     Promise.all([
       fetchBinary(tplPath),
-      qrPngBytes(type, mp.id||r0.mid||'').catch(function(){return null})
+      qrPngBytes(type, mp.id||r0.mid||'').catch(function(){return null}),
+      loadWordScript('PizZip','https://cdn.jsdelivr.net/npm/pizzip@3.1.7/dist/pizzip.min.js'),
+      loadWordScript('saveAs','https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js').catch(function(){return null})
     ]).then(function(arr){
       var buf=arr[0], qrBytes=arr[1];
       var zip=new window.PizZip(buf);
@@ -1257,33 +1388,35 @@ table.tbl td.top-cell{vertical-align:top}
     return{d:v,slot:1,o:v,hasNum:false};
   }
   function checkRecPosUI(){
-    var f=document.getElementById('recf'),box=document.getElementById('posStatus');if(!f||!box)return;
+    var f=document.getElementById('recf'),box=document.getElementById('posStatus');
+    if(!f||!box||!S.dlg)return null;
     var type=f.dataset.type,rid=f.dataset.id,zone=s(f.elements.zone.value).toUpperCase();
     var loRaw=s(f.elements.lo.value).toUpperCase();
     if(!zone||!loRaw){
       box.className='status-box st-new';
       box.textContent='Chọn Lầu/Tủ và Dãy / Lô rồi bấm Kiểm Tra.';
-      f.dataset.posBlocked='1';return;
+      f.dataset.posBlocked='1';return null;
     }
-    var isEditMode=(f.dataset.new==='0');
-    var st=getPosState(type,zone,loRaw,rid);
-    if(isEditMode && st.rec && String(st.rec.id)===String(rid)){
+    var D=S.dlg, isEditMode=(f.dataset.new==='0');
+    var st=getPosState(type,zone,loRaw,isEditMode?rid:null,D.rec&&D.rec.pid);
+    if(st.state==='own'){
       box.className='status-box st-ok';
-      box.textContent='Đang sửa hồ sơ tại '+zone+' - '+loRaw+' (có thể cập nhật).';
-      f.dataset.posBlocked='0';
-    }else if((!st.exists || st.state==='free') && !(st.pos && (norm(st.pos.statusText||'').indexOf('da co')>-1 || norm(st.pos.statusText||'').indexOf('dat cho')>-1))){
+      box.textContent='Giữ nguyên vị trí '+zone+' - '+loRaw+' (ID '+st.pos.id+') — có thể lưu thông tin người mất và người thân.';
+      f.dataset.posBlocked='0';return st;
+    }
+    if(st.state==='free'||st.state==='new'){
       box.className='status-box st-ok';
-      box.textContent='Vị trí '+zone+' - '+loRaw+' TRỐNG'+(st.pos?' (ID '+st.pos.id+')':'')+' — mặc định sẽ lưu vị trí này.';
-      f.dataset.posBlocked='0';
+      box.textContent='Vị trí '+zone+' - '+loRaw+' TRỐNG'+(st.pos?' (ID '+st.pos.id+')':' — sẽ tạo mới')+' — có thể lưu.';
+      f.dataset.posBlocked='0';return st;
+    }
+    box.className='status-box st-busy';
+    if(st.state==='ambiguous'){
+      box.textContent='Có nhiều vị trí cùng mã '+zone+' - '+loRaw+'. Hãy nhập mã ô cụ thể hoặc chọn từ danh sách vị trí.';
     }else{
-      if(st.state==='free' && st.pos){
-        st.label = norm(st.pos.statusText||'').indexOf('dat cho')>-1 ? 'Đặt chỗ' : TYPES[type].have;
-      }
       var who=st.rec?(' ('+recName(st.rec)+' · ID '+st.rec.id+')'):'';
-      box.className='status-box st-busy';
-      box.textContent='Vị trí '+zone+' - '+loRaw+' đã '+st.label+who+' — không cho thêm.';
-      f.dataset.posBlocked='1';
+      box.textContent='Vị trí '+zone+' - '+loRaw+' đã có người hoặc đặt chỗ'+who+' — không thể sử dụng.';
     }
+    f.dataset.posBlocked='1';return null;
   }
 
   function resizePhoto(file,cb){
@@ -1304,7 +1437,9 @@ table.tbl td.top-cell{vertical-align:top}
 
   function render(){
     renderHeader();
-    var h=S.msg?'<div class="note">'+esc(S.msg)+'</div>':'';
+    var notice=cloudNotice();
+    var h='<div class="note" id="cloudNotice"'+(notice?'':' hidden')+'>'+esc(notice)+'</div>';
+    if(S.msg)h+='<div class="note">'+esc(S.msg)+'</div>';
     if(S.qrView && S.mode==='devotee'){
       h+=qrReadOnlyView(S.qrView);
     }else{
@@ -1316,8 +1451,11 @@ table.tbl td.top-cell{vertical-align:top}
     if(S.dlg&&S.dlg.kind==='rec'){
       var bx=document.getElementById('posStatus');
       if(bx){
-        bx.className='status-box st-new';
-        bx.textContent='Nhập Lầu/Tủ và Dãy / Lô rồi bấm nút "Kiểm Tra".';
+        if(S.dlg.rec&&S.dlg.rec.pid)checkRecPosUI();
+        else{
+          bx.className='status-box st-new';
+          bx.textContent='Nhập Lầu/Tủ và Dãy / Lô rồi bấm nút "Kiểm Tra".';
+        }
       }
     }
   }
@@ -1335,7 +1473,7 @@ table.tbl td.top-cell{vertical-align:top}
 
   app.addEventListener('input',function(e){
     var t=e.target;
-    if(t.id==='q'){S.q=t.value;S.pages.devotee=1;clearTimeout(SEARCH_TIMER);SEARCH_TIMER=setTimeout(function(){keepFocus('q')},220)}
+    if(t.id==='q'){S.qDraft=t.value;return}
     else if(t.id==='aq'){S.aq=t.value;S.pages[S.tab]=1;clearTimeout(SEARCH_TIMER);SEARCH_TIMER=setTimeout(function(){keepFocus('aq')},220)}
     else if(t.id==='posQ'){S.posQ=t.value;S.pages[S.tab==='posHinh'?'posHinh':'posCot']=1;keepFocus('posQ')}
     else if(t.id==='posZoneQ'){S.posZoneQ=t.value;}
@@ -1483,7 +1621,7 @@ table.tbl td.top-cell{vertical-align:top}
 
   app.addEventListener('submit',function(e){
     e.preventDefault();var f=e.target,fd=new FormData(f),err=document.getElementById('ferr');
-    if(f.id==='devSearchForm'){S.pages.devotee=1;render();return}
+    if(f.id==='devSearchForm'){S.qDraft=s(fd.get('q'));S.q=S.qDraft;S.pages.devotee=1;render();return}
     if(f.id==='pinf'){
       var pinVal=s(f.querySelector('input').value),pinErr=document.getElementById('pinerr');
       if(!pinVal){pinErr.textContent='Nhập mã quản trị.';return}
@@ -1492,6 +1630,10 @@ table.tbl td.top-cell{vertical-align:top}
         .then(function(r){return r.json()})
         .then(function(res){if(res&&res.ok){ADMIN_PIN=pinVal;S.authed=true;S.dlg=null;render()}else pinErr.textContent=(res&&res.error)||'Mã chưa đúng.'})
         .catch(function(){pinErr.textContent='Không kết nối được máy chủ xác thực.'});
+      return;
+    }
+    if(S.mode==='admin'&&(!DATA_READY||DATA_LOADING)){
+      if(err)err.textContent='Đang tải dữ liệu đầy đủ. Vui lòng chờ rồi thử lại.';
       return;
     }
     if(f.id==='personf'){
@@ -1525,41 +1667,92 @@ table.tbl td.top-cell{vertical-align:top}
       save();S.dlg=null;render();return;
     }
     if(f.id==='recf'){
-      checkRecPosUI();if(f.dataset.posBlocked==='1'){err.textContent='Vị trí không hợp lệ hoặc đã có người.';return}
-      var D=S.dlg,ty2=f.dataset.type,rid2=f.dataset.id,st=fd.get('status'),name=s((s(fd.get('ho'))+' '+s(fd.get('ten')))||fd.get('name'));
-      if(st==='co'&&!name){err.textContent='Cần nhập Họ và tên.';return}
-      var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(f.elements.lo.value).toUpperCase(),parsed2=parseLoSo(lo2),d2=parsed2.d,slot2=parsed2.slot||1,o2=parsed2.o||(d2+slot2);
-      var stSave=getPosState(ty2,zone2,lo2,rid2);
-      var isOwnPos=(!D.isNew && stSave.rec && String(stSave.rec.id)===String(rid2));
-      var posBusyBySheet = stSave.pos && (norm(stSave.pos.statusText||'').indexOf('da co')>-1 || norm(stSave.pos.statusText||'').indexOf('dat cho')>-1);
-      if(!isOwnPos && ((stSave.exists && stSave.state!=='free') || posBusyBySheet)){err.textContent='Vị trí '+zone2+' - '+lo2+' đã có người hoặc đặt chỗ, không thể lưu.';return}
-      var oldPid=(!D.isNew && D.rec) ? D.rec.pid : '';
-      var pObj=stSave.pos;
-      var createdNewPos=false;
-      if(!pObj){
-        createdNewPos=true;
-        pObj={id:nextNumericId(DB.positions),type:ty2,d:lo2,o:lo2,slotNum:1,statusText:(st==='datcho'?'Đặt chỗ':TYPES[ty2].have)};
-        if(ty2==='hinh')pObj.tu=zone2;else pObj.lau=zone2;
-        DB.positions.push(pObj);
+      var D=S.dlg,ty2=f.dataset.type,rid2=f.dataset.id,st=fd.get('status');
+      var name=s(s(fd.get('ho'))+' '+s(fd.get('ten')));
+      var oldRec=D.isNew?null:DB.records.filter(function(r){return r.type===ty2&&String(r.id)===String(rid2)})[0];
+      // Xác nhận hồ sơ và từng phần trước khi thay đổi bất kỳ danh sách nào.
+      if(!D.isNew&&!oldRec){err.textContent='Hồ sơ không còn tồn tại. Vui lòng tải lại Sheet.';return}
+      if(D.isNew&&DB.records.some(function(r){return r.type===ty2&&String(r.id)===String(rid2)})){
+        err.textContent='ID hồ sơ đã được sử dụng. Vui lòng mở lại nút Thêm mới.';return;
       }
-      else{pObj.statusText=(st==='datcho'?'Đặt chỗ':TYPES[ty2].have)}
-      if(oldPid && String(oldPid)!==String(pObj.id)){
+      var stSave=checkRecPosUI();
+      if(!stSave){err.textContent=document.getElementById('posStatus').textContent;return}
+      if(st==='co'&&!name){err.textContent='Cần nhập Họ và tên.';return}
+
+      // PHẦN 1: vị trí lưu theo ID (pid), giữ nguyên ID khi không chuyển chỗ.
+      var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(fd.get('lo')).toUpperCase();
+      var pObj=stSave.pos,createdNewPos=!pObj,oldPid=oldRec?oldRec.pid:'';
+      if(createdNewPos){
+        pObj={id:nextNumericId(DB.positions),type:ty2,d:lo2,o:lo2,slotNum:1};
+        if(ty2==='hinh')pObj.tu=zone2;else pObj.lau=zone2;
+      }
+      var samePos=oldRec&&String(oldPid)===String(pObj.id);
+
+      // PHẦN 3: người thân lưu bằng ID riêng (mid), không phụ thuộc ID vị trí.
+      // Chọn người thân cũ: cập nhật đúng ID; tạo mới: lấy ID trống, không ghi đè người có sẵn.
+      var pName=s(fd.get('p_name')),midSave='',pData=null,pList=peopleOf(ty2),linkedPerson=null;
+      var personFields=['pd','dob','cccd','cccdDate','cccdPlace','addr','phone'];
+      if(!D.isNewPerson){
+        linkedPerson=person(D.personId,ty2);
+        if(!linkedPerson){err.textContent='Người thân đã chọn không còn tồn tại. Vui lòng chọn lại.';return}
+        if(!pName&&s(linkedPerson.name)){
+          err.textContent='Nhập tên người thân hoặc bấm "Xóa / Tạo mới" nếu muốn bỏ liên kết.';return;
+        }
+        midSave=linkedPerson.id;
+      }
+      if(!pName&&personFields.some(function(k){return s(fd.get('p_'+k)) && (!linkedPerson || s(fd.get('p_'+k))!==s(linkedPerson[k]))})){
+        err.textContent='Nhập họ tên người thân trước khi lưu thông tin người thân.';return;
+      }
+      if(pName){
+        var targetId=linkedPerson?linkedPerson.id:nextReusablePersonId(pList);
+        pData=Object.assign({},linkedPerson||{},{id:targetId,name:pName});
+        personFields.forEach(function(k){
+          var v=s(fd.get('p_'+k));
+          if(!linkedPerson||v!==s(linkedPerson[k]))pData[k]=v;
+        });
+        if(linkedPerson&&s(linkedPerson.name)===pName)pData.name=linkedPerson.name;
+        midSave=targetId;
+      }
+
+      // PHẦN 2: hồ sơ người mất có ID riêng; chỉ liên kết hai danh sách bằng pid và mid.
+      // Giữ nguyên các thuộc tính khác của hồ sơ do Sheet trả về.
+      var recordData={id:oldRec?oldRec.id:rid2,type:ty2,name:name,pd:s(fd.get('pd')),sanh:s(fd.get('sanh')),tuoi:fd.get('tuoi'),matAL:s(fd.get('matAL')),matDL:s(fd.get('matDL')),mat:s(fd.get('matAL'))||s(fd.get('matDL')),ngayBD:s(fd.get('ngayBD')),ngayKT:s(fd.get('ngayKT')),pid:pObj.id,mid:midSave,status:st,photo:D.photo||'',link:s(fd.get('link'))};
+      var nr=Object.assign({},oldRec||{});
+      if(!oldRec)Object.assign(nr,recordData);
+      else{
+        // So sánh với giá trị đã hiển thị trong form để không ghi lại dữ liệu không sửa.
+        var oldShown=Object.assign({},oldRec,{
+          name:s(oldRec.name).replace(/\s+/g,' '),
+          matAL:oldRec.matAL||oldRec.mat||'',
+          matDL:oldRec.matDL||'',
+          status:oldRec.status==='datcho'?'datcho':'co'
+        });
+        Object.keys(recordData).forEach(function(k){
+          if(k!=='mat'&&s(recordData[k])!==s(oldShown[k]))nr[k]=recordData[k];
+        });
+        if(s(recordData.matAL)!==s(oldShown.matAL)||s(recordData.matDL)!==s(oldShown.matDL))nr.mat=recordData.mat;
+      }
+
+      // Chỉ áp dụng các phần thực sự thay đổi sau khi cả form đã hợp lệ.
+      if(createdNewPos){
+        setPositionStatus(pObj,ty2,st);DB.positions.push(pObj);
+      }else if(!samePos||(oldRec.status==='datcho'?'datcho':'co')!==st){
+        setPositionStatus(pObj,ty2,st);
+      }
+      if(oldPid&&!samePos){
         var oldPosObj=pos(oldPid,ty2);
-        if(oldPosObj){
-          var stillUsed=DB.records.some(function(r){return r.type===ty2 && String(r.pid)===String(oldPid) && String(r.id)!==String(rid2)});
-          if(!stillUsed){oldPosObj.statusText='Trống';oldPosObj.status='free';}
+        if(oldPosObj&&!DB.records.some(function(r){return r.type===ty2&&String(r.pid)===String(oldPid)&&String(r.id)!==String(rid2)})){
+          setPositionStatus(oldPosObj,ty2,'free');
         }
       }
-      var pName=s(fd.get('p_name')),midSave='';
-      if(pName){
-        var pList=peopleOf(ty2),targetId=D.personId||nextReusablePersonId(pList);
-        if(!D.isNewPerson&&!person(targetId,ty2))targetId=nextReusablePersonId(pList);
-        var pData={id:targetId,name:pName,pd:s(fd.get('p_pd')),dob:s(fd.get('p_dob')),cccd:s(fd.get('p_cccd')),cccdDate:s(fd.get('p_cccdDate')),cccdPlace:s(fd.get('p_cccdPlace')),addr:s(fd.get('p_addr')),phone:s(fd.get('p_phone'))};
-        if(person(pData.id,ty2))pList=pList.map(function(x){return String(x.id)===String(pData.id)?pData:x});else pList.push(pData);
-        setPeopleOf(ty2,pList);midSave=pData.id;
+      if(pData){
+        if(!linkedPerson)pList=pList.concat([pData]);
+        else if(JSON.stringify(pData)!==JSON.stringify(linkedPerson))pList=pList.map(function(x){return String(x.id)===String(pData.id)?pData:x});
+        if(pList!==peopleOf(ty2))setPeopleOf(ty2,pList);
       }
-      var nr={id:rid2,type:ty2,name:name,pd:s(fd.get('pd')),sanh:s(fd.get('sanh')),tuoi:fd.get('tuoi'),matAL:s(fd.get('matAL')),matDL:s(fd.get('matDL')),mat:s(fd.get('matAL'))||s(fd.get('matDL')),ngayBD:s(fd.get('ngayBD')),ngayKT:s(fd.get('ngayKT')),pid:pObj.id,mid:midSave,status:st,photo:D.photo||'',link:s(fd.get('link'))};
-      if(D.isNew)DB.records.push(nr);else DB.records=DB.records.map(function(x){return (x.type===ty2&&String(x.id)===String(rid2))?nr:x});
+      if(D.isNew)DB.records.push(nr);
+      else if(JSON.stringify(nr)!==JSON.stringify(oldRec))DB.records=DB.records.map(function(x){return x.type===ty2&&String(x.id)===String(rid2)?nr:x});
+      // Giữ nguyên giao thức saveAll của Google Apps Script hiện tại.
       save();S.dlg=null;render();
     }
   });
