@@ -105,6 +105,7 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .ph img{width:100%;height:100%;object-fit:cover}
 .rn{font-family:var(--font-display);font-size:16.5px;font-weight:600}
 .meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:2px 12px}
+.record-position{font-size:13.5px;margin:4px 0;color:var(--accent);overflow-wrap:anywhere}.record-position span{color:var(--muted);font-weight:400}
 .preline{white-space:pre-line;background:#121714;border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-top:6px;font-size:13px;color:#F2EFE6}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
 .b-co{background:var(--ok-soft);color:#79D4A6}
@@ -179,7 +180,7 @@ table.tbl td.nowrap{white-space:nowrap}
 .p-temple{font-size:11pt;font-weight:700;text-transform:uppercase;line-height:1.35}
 .p-temple-sub{font-size:9.5pt;line-height:1.3;margin-top:2px}
 .p-nation{text-align:center;font-size:11pt;font-weight:700;line-height:1.35}
-.p-mshs{margin-top:6px;text-align:right;font-size:11pt}
+.p-mshs{margin-top:6px;text-align:right;font-size:11pt;font-weight:400}
 .p-title-wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0 10px}
 .p-title-center{flex:1;text-align:center}
 .p-title{font-size:19pt;font-weight:700;text-transform:uppercase;letter-spacing:.02em;margin:0}
@@ -765,8 +766,8 @@ table.tbl td.top-cell{vertical-align:top}
       pg.slice.forEach(function(r){
         var m=person(r.mid,r.type),p=pos(r.pid,r.type);
         h+='<article class="row"><div class="ph">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':esc((s(r.name||'?').split(/\s+/).pop()||'?')[0]))+'</div>'
-          +'<div style="min-width:0"><div class="rn">'+esc(recName(r))+' <span class="badge b-type">ID '+esc(r.id)+'</span></div><div class="meta"><span>PD: '+esc(r.pd||'—')+'</span><span>Sinh: '+esc(r.sanh||'—')+'</span><span>Mất: '+esc(r.mat||'—')+'</span><span>'+(m?'<button type="button" class="link-btn" data-act="jump_person" data-type="'+type+'" data-id="'+esc(m.id)+'">NT ID '+esc(m.id)+': '+esc(m.name)+'</button>':'Chưa có NT')+'</span></div></div>'
-          +'<div class="side"><span class="badge b-'+r.status+'">'+esc(posLabel(p))+'</span><span class="acts">'
+          +'<div style="min-width:0"><div class="rn">'+esc(recName(r))+' <span class="badge b-type">ID '+esc(r.id)+'</span></div><div class="record-position"><span>Vị trí: </span><strong>'+esc(posLabel(p))+'</strong></div><div class="meta"><span>PD: '+esc(r.pd||'—')+'</span><span>Sinh: '+esc(r.sanh||'—')+'</span><span>Mất: '+esc(r.mat||'—')+'</span><span>'+(m?'<button type="button" class="link-btn" data-act="jump_person" data-type="'+type+'" data-id="'+esc(m.id)+'">NT ID '+esc(m.id)+': '+esc(m.name)+'</button>':'Chưa có NT')+'</span></div></div>'
+          +'<div class="side"><span class="badge b-'+r.status+'">'+esc(r.status==='datcho'?'Đặt chỗ':TYPES[type].have)+'</span><span class="acts">'
           +'<button type="button" class="btn small" data-act="edit" data-type="'+type+'" data-id="'+r.id+'">Sửa</button>'
           +'<button type="button" class="btn small ok" data-act="printone" data-type="'+type+'" data-id="'+r.id+'">In giấy</button>'
           +'<button type="button" class="btn small danger" data-act="del" data-type="'+type+'" data-id="'+r.id+'">'+(S.arm===(type+':'+r.id)?'Bấm lần nữa':'Xóa')+'</button>'
@@ -927,88 +928,162 @@ table.tbl td.top-cell{vertical-align:top}
   }
 
   function xmlEscape(str){
-    return String(str==null?'':str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(str==null?'':str).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  // Thay thế placeholder an toàn (hỗ trợ cả tag bị tách rời trong <w:r>/<w:t>)
-  function replaceXmlTokens(xml, data){
-    var tokenMap={};
-    Object.keys(data).forEach(function(k){
-      if(typeof data[k]==='string') tokenMap[k]=xmlEscape(data[k]);
-    });
-    // Xử lý từng đoạn <w:p ...>...</w:p>
-    return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g,function(pXml){
-      var runs=[];
-      pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml,offset){
-        var tMatch=rXml.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/);
-        runs.push({rXml:rXml, text:tMatch?tMatch[1]:''});
-        return rXml;
-      });
-      if(!runs.length) return pXml;
-      var combined=runs.map(function(x){return x.text}).join('');
-      var changed=false;
-      // 1) Thay {Tag}
-      var nextCombined=combined.replace(/\{([A-Za-z0-9_]+)\}/g,function(m,k){
-        if(Object.prototype.hasOwnProperty.call(tokenMap,k)){changed=true;return tokenMap[k]}
-        return m;
-      });
-      // 2) Thay các từ khóa rời rạc nếu xuất hiện đúng nguyên token
-      ['NgaySinhNT','HoTenCot','PhapDanhNT','MaSoHoSo','HoTenNM','PhapDanhNM','NamSinh','NgayMatAL','MatDL','TuoiAL','TinhTrang','NgayBatDau','NgayKetThuc','ThoiHan'].forEach(function(k){
-        if(Object.prototype.hasOwnProperty.call(tokenMap,k)){
-          var re=new RegExp('\\b'+k+'\\b','g');
-          if(re.test(nextCombined)){nextCombined=nextCombined.replace(re,tokenMap[k]);changed=true;}
-        }
-      });
-      if(!changed) return pXml;
-      nextCombined=nextCombined.replace(/[{}]/g,'');
-      var replaced=false;
-      return pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml){
-        if(!/<w:t[^>]*>/.test(rXml)) return rXml;
-        if(!replaced){
-          replaced=true;
-          if(/<w:rPr\b[^>]*>/.test(rXml)){
-            if(!/<w:b[\s\/>]/.test(rXml)) rXml=rXml.replace(/(<w:rPr\b[^>]*>)/,'$1<w:b/>');
-          }else{
-            rXml=rXml.replace(/(<w:r\b[^>]*>)/,'$1<w:rPr><w:b/></w:rPr>');
-          }
-          return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1'+nextCombined+'$2');
-        }
-        return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1$2');
-      });
+  // Tìm phần tử Word XML ở tầng trong cùng: không nhầm bảng lồng nhau hoặc hộp văn bản.
+  function leafWordElements(xml,tag){
+    var re=new RegExp('<(/?)w:'+tag+'(?=[\\s/>])[^>]*>','g'), stack=[], ranges=[], m;
+    while((m=re.exec(xml))){
+      if(m[1]){
+        var e=stack.pop();
+        if(e&&!e.hasChild)ranges.push({start:e.start,end:re.lastIndex});
+      }else if(!/\/\s*>$/.test(m[0])){
+        if(stack.length)stack[stack.length-1].hasChild=true;
+        stack.push({start:m.index,hasChild:false});
+      }
+    }
+    return ranges.sort(function(a,b){return a.start-b.start});
+  }
+  function wordText(xml){
+    var all=[], re=/<w:t(?=[\s>])[^>]*>([\s\S]*?)<\/w:t>/g, m;
+    while((m=re.exec(xml)))all.push(m[1]);
+    return all.join('');
+  }
+  function wordParagraphText(xml){
+    return leafWordElements(xml,'p').map(function(r){return wordText(xml.slice(r.start,r.end))}).join('\n');
+  }
+  function tokenReplacements(text,data,rowMode){
+    var values=Object.create(null);
+    Object.keys(data).forEach(function(k){if(data[k]==null||typeof data[k]==='string'||typeof data[k]==='number')values[k.toLowerCase()]=data[k]==null?'':String(data[k])});
+    var matches=[],braces=[];
+    function add(start,end,value){matches.push({start:start,end:end,value:value})}
+    function overlaps(a,b,arr){return arr.some(function(x){return a<x.end&&b>x.start})}
+    // Khớp cả dấu ngoặc nhọn (một hoặc hai lớp). Không bao giờ replace từng tên trường riêng trong {Tag}.
+    var explicit=/\{\{\s*((?:items\.)?[A-Za-z0-9_]+|[#/]items)\s*\}\}|\{\s*((?:items\.)?[A-Za-z0-9_]+|[#/]items)\s*\}/gi,m;
+    while((m=explicit.exec(text))){
+      var k=(m[1]||m[2]).toLowerCase().replace(/^items\./,'');
+      braces.push({start:m.index,end:explicit.lastIndex});
+      if(rowMode&&(k==='#items'||k==='/items'))add(m.index,explicit.lastIndex,'');
+      else if(Object.prototype.hasOwnProperty.call(values,k))add(m.index,explicit.lastIndex,values[k]);
+    }
+    // Mẫu cũ đôi khi dùng tên trường không có ngoặc. Không coi các nhãn thông thường CCCD, SĐT, STT là trường ngoài dòng mẫu.
+    var bare=['NgaySinhNT','HoTenNT','HoTenCot','HoTenHinh','HoTenLinh','PhapDanhNT','MaSoHoSo','MaHoSo','HoTenNM','PhapDanhNM','NamSinh','NgayMatAL','MatDL','TuoiAL','TinhTrang','NgayBatDau','NgayKetThuc','ThoiHan'];
+    if(rowMode)bare=bare.concat(['STT','ViTri','Lau','Tu','Day','ID_Cot','ID_Hinh','MaQR','MaQR_Item']);
+    var re=new RegExp('\\b(?:items\\.)?('+bare.join('|')+')\\b','gi');
+    while((m=re.exec(text))){
+      var bareKey=m[1].toLowerCase();
+      if(!overlaps(m.index,re.lastIndex,braces)&&!overlaps(m.index,re.lastIndex,matches)&&Object.prototype.hasOwnProperty.call(values,bareKey))
+        add(m.index,re.lastIndex,values[bareKey]);
+    }
+    // Giữ tương thích với các dòng ví dụ của mẫu cũ, chỉ trong dòng dữ liệu.
+    if(rowMode){
+      var samples={'Lầu 3 - P20':'vitri','Tủ A - G45':'vitri','Đã có cốt':'tinhtrang','13/10/2010 - 13/10/2020':'thoihan'};
+      var trim=text.trim(),sample=samples[trim];
+      if(sample&&Object.prototype.hasOwnProperty.call(values,sample)){
+        var idx=text.indexOf(trim);
+        if(!overlaps(idx,idx+trim.length,matches))add(idx,idx+trim.length,values[sample]);
+      }
+    }
+    return matches.sort(function(a,b){return a.start-b.start});
+  }
+  function boldWordProperties(props){
+    if(!props)return '<w:rPr><w:b/><w:bCs/></w:rPr>';
+    if(/<w:rPr\b[^>]*\/>$/.test(props))return props.replace(/\/>$/,'><w:b/><w:bCs/></w:rPr>');
+    // Xóa trạng thái đậm tắt/bật cũ của chính run điền dữ liệu, rồi bật đậm cho run mới.
+    props=props.replace(/<w:b(?:Cs)?(?=[\s/>])[^>]*?\/>|<w:b(?:Cs)?(?=[\s>])[^>]*>[\s\S]*?<\/w:b(?:Cs)?>/g,'');
+    return props.replace(/(<w:rPr\b[^>]*>)([\s\S]*?)(<\/w:rPr>)$/,function(_,open,body,close){
+      // Thứ tự thường gặp của Word: style, fonts, bold rồi các thuộc tính còn lại.
+      var lead=body.match(/^\s*(?:(?:<w:rStyle\b[^>]*\/>|<w:rFonts\b[^>]*\/>)\s*)*/);
+      var n=lead?lead[0].length:0;
+      return open+body.slice(0,n)+'<w:b/><w:bCs/>'+body.slice(n)+close;
     });
   }
+  function parsePlainWordRun(raw,offset){
+    var open=raw.match(/^<w:r\b[^>]*>/);
+    if(!open)return null;
+    var body=raw.slice(open[0].length,-6); // </w:r>
+    var pr=body.match(/^\s*(<w:rPr\b[^>]*?\/>|<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>)/);
+    var props=pr?pr[1]:'';
+    if(pr)body=body.slice(pr[0].length);
+    var txt=[],textRE=/<w:t(?=[\s>])[^>]*>([\s\S]*?)<\/w:t>/g;
+    var leftovers=body.replace(textRE,function(_,t){txt.push(t);return ''});
+    // Không đụng tới tab, ngắt dòng, hình ảnh, mã field, bookmark... trong run.
+    if(!txt.length||leftovers.trim())return null;
+    return {raw:raw,start:offset,end:offset+raw.length,open:open[0],props:props,text:txt.join('')};
+  }
+  function makeTextRun(r,encodedText,bold){
+    if(!encodedText)return '';
+    return r.open+(bold?boldWordProperties(r.props):r.props)+'<w:t xml:space="preserve">'+encodedText+'</w:t></w:r>';
+  }
+  function replaceWordParagraph(pXml,data,rowMode){
+    var runs=[], group=[], changes=[], re=/<w:r(?=[\s>])[^>]*>[\s\S]*?<\/w:r>/g,m;
+    function flush(){
+      if(!group.length)return;
+      var joined='',spans;
+      group.forEach(function(r){r.from=joined.length;joined+=r.text;r.to=joined.length});
+      spans=tokenReplacements(joined,data,rowMode);
+      if(spans.length)group.forEach(function(r){
+        var hits=spans.filter(function(x){return x.start<r.to&&x.end>r.from});
+        if(!hits.length)return;
+        var out='',cur=r.from;
+        hits.forEach(function(h){
+          var left=Math.max(r.from,h.start),right=Math.min(r.to,h.end);
+          if(left>cur)out+=makeTextRun(r,r.text.slice(cur-r.from,left-r.from),false);
+          if(h.start>=r.from&&h.start<r.to&&h.value!=='')out+=makeTextRun(r,xmlEscape(h.value),true);
+          cur=Math.max(cur,right);
+        });
+        if(cur<r.to)out+=makeTextRun(r,r.text.slice(cur-r.from),false);
+        changes.push({start:r.start,end:r.end,value:out});
+      });
+      group=[];
+    }
+    while((m=re.exec(pXml))){
+      var r=parsePlainWordRun(m[0],m.index);
+      if(!r){flush();continue}
+      if(group.length){
+        var gap=pXml.slice(group[group.length-1].end,r.start)
+          .replace(/<w:(?:proofErr|bookmarkStart|bookmarkEnd|commentRangeStart|commentRangeEnd|permStart|permEnd)\b[^>]*\/>/g,'');
+        if(gap.trim())flush();
+      }
+      group.push(r);
+    }
+    flush();
+    if(!changes.length)return pXml;
+    var out='',cursor=0;
+    changes.forEach(function(c){out+=pXml.slice(cursor,c.start)+c.value;cursor=c.end});
+    return out+pXml.slice(cursor);
+  }
 
-  // Nhân bản dòng mẫu trong bảng Thông tin ký gửi cho từng hồ sơ (hỗ trợ cả Cốt nhiều hủ và Hình thờ)
-  function populateItemsTable(xml, items, isHinh){
-    return xml.replace(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g,function(trXml){
-      if(trXml.indexOf('HoTenCot')===-1 && trXml.indexOf('{#items}')===-1 && trXml.indexOf('items.')===-1) return trXml;
-      if(!items.length) return '';
-      return items.map(function(it){
-        var row=trXml;
-        var map={
-          '{#items}':'', '{/items}':'',
-          'STT': xmlEscape(it.STT),
-          'HoTenCot': xmlEscape(it.HoTenCot),
-          'HoTenNM': xmlEscape(it.HoTenNM),
-          'PhapDanhNM': xmlEscape(it.PhapDanhNM),
-          'ViTri': xmlEscape(it.ViTri),
-          'TinhTrang': xmlEscape(it.TinhTrang),
-          'ThoiHan': xmlEscape(it.ThoiHan),
-          'Lầu 3 - P20': xmlEscape(it.ViTri),
-          'Tủ A - G45': xmlEscape(it.ViTri),
-          'Đã có cốt': xmlEscape(it.TinhTrang),
-          '13/10/2010 - 13/10/2020': xmlEscape(it.ThoiHan)
-        };
-        Object.keys(map).forEach(function(k){
-          row=row.split(k).join(map[k]);
-        });
-        row=replaceXmlTokens(row, {
-          STT:it.STT, HoTenCot:it.HoTenCot, HoTenNM:it.HoTenNM,
-          PhapDanhNM:it.PhapDanhNM, ViTri:it.ViTri, TinhTrang:it.TinhTrang, ThoiHan:it.ThoiHan
-        });
-        return row;
-      }).join('');
+  // Chỉ tách/đổi những run chứa trường cần điền; nhãn, dấu câu, font, cỡ chữ, ảnh và định dạng gốc được giữ.
+  function replaceXmlTokens(xml,data,rowMode){
+    var out='',cursor=0;
+    leafWordElements(xml,'p').forEach(function(r){
+      out+=xml.slice(cursor,r.start)+replaceWordParagraph(xml.slice(r.start,r.end),data,!!rowMode);
+      cursor=r.end;
     });
+    return out+xml.slice(cursor);
+  }
+  function isItemTemplateRow(row){
+    var t=wordParagraphText(row);
+    var name=/\b(?:HoTenCot|HoTenNM|HoTenHinh|HoTenLinh)\b/i.test(t);
+    var stt=/\bSTT\b/i.test(t);
+    return /\{\{?\s*[#/]items\b|\bitems\./i.test(t)||
+      (name&&(stt||(/\bViTri\b/i.test(t)&&/\bThoiHan\b/i.test(t)&&(row.match(/<w:tc(?=[\s>])/g)||[]).length>=3)));
+  }
+
+  // Dòng mẫu được điền bằng dữ liệu riêng từng hồ sơ. Các đoạn khác điền bằng dữ liệu chung.
+  // Mỗi vùng chỉ xử lý một lần, nên không làm mất dấu ngoặc thuộc về chính dữ liệu và không điền nhầm dòng thứ 2.
+  function populateItemsTable(xml,items,isHinh,data){
+    var rows=leafWordElements(xml,'tr').filter(function(r){return isItemTemplateRow(xml.slice(r.start,r.end))});
+    var out='',cursor=0;
+    rows.forEach(function(r){
+      out+=replaceXmlTokens(xml.slice(cursor,r.start),data,false);
+      var row=xml.slice(r.start,r.end);
+      out+=items.map(function(it){return replaceXmlTokens(row,Object.assign({},data,it),true)}).join('');
+      cursor=r.end;
+    });
+    return out+replaceXmlTokens(xml.slice(cursor),data,false);
   }
 
   // Chỉ ghi đè ảnh QR nếu có qrBytes hợp lệ (không ghi đè logo/hình nền)
@@ -1069,8 +1144,16 @@ table.tbl td.top-cell{vertical-align:top}
       return {
         STT:String(idx+1),
         HoTenCot:recName(r),
+        HoTenHinh:recName(r),
+        HoTenLinh:recName(r),
         HoTenNM:recName(r),
         PhapDanhNM:r.pd||'',
+        NamSinh:r.sanh||'',
+        NgayMatAL:r.matAL||r.mat||'',
+        MatDL:r.matDL||'',
+        TuoiAL:r.tuoi||'',
+        NgayBatDau:r.ngayBD||'',
+        NgayKetThuc:r.ngayKT||'',
         Lau:p.lau||'',
         Tu:p.tu||'',
         Day:dayText(p),
@@ -1080,7 +1163,7 @@ table.tbl td.top-cell{vertical-align:top}
     });
 
     var data={
-      MaSoHoSo:maHoSo,ID_NguoiThan:maHoSo,ID_Cot:isHinh?'':String(r0.id),ID_Hinh:isHinh?String(r0.id):'',MaQR:qrImgUrl(type,mp.id||r0.mid||''),HoTenNT:mp.name||'',
+      MaSoHoSo:maHoSo,MaHoSo:maHoSo,ID_NguoiThan:maHoSo,ID_Cot:isHinh?'':String(r0.id),ID_Hinh:isHinh?String(r0.id):'',MaQR:qrImgUrl(type,mp.id||r0.mid||''),HoTenNT:mp.name||'',
       PhapDanhNT:mp.pd||'',
       NgaySinhNT:mp.dob||'',
       CCCD:mp.cccd||'',
@@ -1089,6 +1172,9 @@ table.tbl td.top-cell{vertical-align:top}
       DiaChi:mp.addr||'',
       SDT:mp.phone||'',
       HoTenNM:recName(r0),
+      HoTenCot:recName(r0),
+      HoTenHinh:recName(r0),
+      HoTenLinh:recName(r0),
       PhapDanhNM:r0.pd||'',
       NamSinh:r0.sanh||'',
       NgayMatAL:r0.matAL||r0.mat||'',
@@ -1124,8 +1210,7 @@ table.tbl td.top-cell{vertical-align:top}
       Object.keys(zip.files).forEach(function(fn){
         if(/^word\/(document|header\d*|footer\d*)\.xml$/.test(fn)){
           var xml=zip.file(fn).asText();
-          xml=populateItemsTable(xml, items, isHinh);
-          xml=replaceXmlTokens(xml, data);
+          xml=populateItemsTable(xml, items, isHinh, data);
           zip.file(fn, xml);
         }
       });
@@ -1189,14 +1274,14 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
         +'<div class="p-line" style="margin-top:8px"><strong>NAY TÔI LÀM ĐƠN NÀY XIN ĐĂNG KÝ CHỖ ĐỂ CỐT CHO:</strong></div>'
         +'<div class="p-line-grid"><div>Người mất tên: <strong>'+esc(recName(r))+'</strong></div><div>Pháp danh: <strong>'+esc(r.pd||'')+'</strong></div></div>'
-        +'<div class="p-line-grid"><div>Sanh: <strong>'+esc(r.sanh||'')+'</strong></div><div>Mất (AL): <strong>'+esc(r.matAL||r.mat||'')+'</strong>'+(r.matDL?' ('+esc(r.matDL)+')':'')+'</div></div>'
+        +'<div class="p-line-grid"><div>Sanh: <strong>'+esc(r.sanh||'')+'</strong></div><div>Mất (AL): <strong>'+esc(r.matAL||r.mat||'')+'</strong>'+(r.matDL?' (<strong>'+esc(r.matDL)+'</strong>)':'')+'</div></div>'
         +'<div class="p-line-3"><div>Tuổi (AL): <strong>'+esc(r.tuoi||'')+'</strong></div><div>Lầu: <strong>'+esc(p.lau||'')+'</strong> &nbsp; Dãy: <strong>'+esc(dayText(p))+'</strong></div><div>Tình Trạng: <strong>'+esc(tinhTrang)+'</strong></div></div>'
         +'<div class="p-line">Thời hạn đăng ký: (Từ ngày: <strong>'+esc(r.ngayBD||'...')+'</strong> &nbsp; Đến ngày: <strong>'+esc(r.ngayKT||'...')+'</strong>)</div>'
         +'<div class="p-commit">Nếu quá thời hạn trên, tôi hoặc thân nhân không đến đăng ký lại chỗ để cốt, chùa được quyền tổ chức thủy táng.</div>'
         +'<div class="p-commit">Tôi xin cam kết và chịu hoàn toàn trách nhiệm về việc đứng tên đăng ký gửi cốt tại bổn tự.</div>'
         +'<div class="p-commit">Giấy đăng ký này được in thành hai (2) bản giống nhau, gia đình giữ một (1) bản, bổn tự giữ một (1) bản.</div>'
         +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div>'
-        +'<div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
+        +'<div><em>Tp.HCM Ngày <strong>'+dStr+'</strong> tháng <strong>'+mStr+'</strong> năm <strong>'+yStr+'</strong></em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
         +'<div class="p-note"><strong>Ghi chú:</strong> - Về việc đăng ký cốt.<br>'
         +'- Khi gia đình muốn thuyên chuyển hài cốt đi nơi khác, phải đem theo giấy này chùa mới giải quyết.<br>'
         +'- Nếu gia đình thay đổi chỗ ở hoặc số điện thoại xin vui lòng thông báo lại bổn tự để bổ sung điều chỉnh lại để tiện cho việc liên lạc. Xin cảm ơn.</div></div>';
@@ -1209,9 +1294,9 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="p-line-grid"><div>Phật tử: <strong>'+esc(mp.name||'')+'</strong></div><div>Pháp danh: <strong>'+esc(mp.pd||'')+'</strong></div></div>'
         +'<div class="p-line">Địa chỉ: <strong>'+esc(mp.addr||'')+'</strong></div>'
         +'<div class="p-line">Số tiền (Phẩm vật): ........................................................................................</div>'
-        +'<div class="p-line">Về việc: đăng ký cốt: <strong>'+esc(recName(r))+'</strong>'+(r.pd?' Pd: '+esc(r.pd):'')+' - Lầu: <strong>'+esc(p.lau||'')+'</strong> - Dãy: <strong>'+esc(dayText(p))+'</strong> (V)</div>'
+        +'<div class="p-line">Về việc: đăng ký cốt: <strong>'+esc(recName(r))+'</strong>'+(r.pd?' Pd: <strong>'+esc(r.pd)+'</strong>':'')+' - Lầu: <strong>'+esc(p.lau||'')+'</strong> - Dãy: <strong>'+esc(dayText(p))+'</strong> (V)</div>'
         +'<div class="p-commit" style="text-indent:0;margin-top:14px">Xin chân thành tri ân và nguyện cầu Tam Bảo gia hộ quý vị được vạn sự kiết tường, thân tâm an lạc.</div>'
-        +'<div style="text-align:right;margin-top:20px"><em>Bửu Đà, ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>TM Bổn tự ký nhận</strong><div style="height:60px"></div></div>'
+        +'<div style="text-align:right;margin-top:20px"><em>Bửu Đà, ngày <strong>'+dStr+'</strong> tháng <strong>'+mStr+'</strong> năm <strong>'+yStr+'</strong></em><br><strong>TM Bổn tự ký nhận</strong><div style="height:60px"></div></div>'
         +'</div></div>';
     } else {
       html+='<div class="print-page">'+headerHtml
@@ -1223,13 +1308,13 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="p-line">Địa Chỉ: <strong>'+esc(mp.addr||'')+'</strong></div>'
         +'<div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
         +'<div class="p-line" style="margin-top:8px"><strong>NAY TÔI LÀM ĐƠN NÀY XIN ĐĂNG KÝ CHỖ ĐỂ '+(isHinh?'LINH THỜ':'CỐT')+' CHO:</strong></div>'
-        +'<div class="p-line">Số lượng '+(isHinh?'linh thờ':'cốt')+': <strong>('+recs.length+')</strong> '+(isHinh?'vị trí':'hủ')+' mặt sau</div>'
+        +'<div class="p-line">Số lượng '+(isHinh?'linh thờ':'cốt')+': (<strong>'+recs.length+'</strong>) '+(isHinh?'vị trí':'hủ')+' mặt sau</div>'
         +'<div class="p-dots"></div><div class="p-dots"></div><div class="p-dots"></div>'
         +'<div class="p-commit">Nếu quá thời hạn trên, tôi hoặc thân nhân không đến đăng ký lại chỗ để '+(isHinh?'linh thờ, chùa được hủy bỏ vị trí lưu hình thờ này.':'cốt, chùa được quyền tổ chức thủy táng.')+'</div>'
         +'<div class="p-commit">Tôi xin cam kết và chịu hoàn toàn trách nhiệm về việc đứng tên đăng ký gửi '+(isHinh?'linh thờ':'cốt')+' tại bổn tự.</div>'
         +'<div class="p-commit">Giấy đăng ký này được in thành hai (2) bản giống nhau, gia đình giữ một (1) bản, bổn tự giữ một (1) bản.</div>'
         +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div>'
-        +'<div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
+        +'<div><em>Tp.HCM Ngày <strong>'+dStr+'</strong> tháng <strong>'+mStr+'</strong> năm <strong>'+yStr+'</strong></em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
         +'<div class="p-note"><strong>Ghi chú:</strong><br>'
         +'- Khi gia đình muốn thuyên chuyển '+(isHinh?'linh thờ':'hài cốt')+' đi nơi khác, phải đem theo giấy này chùa mới giải quyết.<br>'
         +'- Nếu gia đình thay đổi chỗ ở hoặc số điện thoại xin vui lòng thông báo lại bổn tự để bổ sung điều chỉnh lại để tiện cho việc liên lạc. Xin cảm ơn.</div></div>';
@@ -1241,7 +1326,7 @@ table.tbl td.top-cell{vertical-align:top}
         +recs.map(function(r,i){
           var p=pos(r.pid,type)||{};
           var vt=(isHinh?'Tủ '+(p.tu||''):'Lầu '+(p.lau||''))+' : '+dayText(p);
-          return '<tr><td style="text-align:center">'+(i+1)+'</td><td><strong>'+esc(recName(r))+'</strong>'+(r.pd?'<br><small>PD: '+esc(r.pd)+'</small>':'')+'</td><td>'+esc(vt)+'</td>'+(isHinh?'':'<td>'+esc(r.status==='datcho'?'Đặt chỗ':'Đã Có Cốt')+'</td>')+'<td>Từ '+esc(r.ngayBD||'...')+' đến '+esc(r.ngayKT||'...')+'</td><td><img class="p-qr-sm" src="'+esc(qrUrl)+'" alt="QR"></td></tr>';
+          return '<tr><td style="text-align:center"><strong>'+(i+1)+'</strong></td><td><strong>'+esc(recName(r))+'</strong>'+(r.pd?'<br><small>PD: <strong>'+esc(r.pd)+'</strong></small>':'')+'</td><td><strong>'+esc(vt)+'</strong></td>'+(isHinh?'':'<td><strong>'+esc(r.status==='datcho'?'Đặt chỗ':'Đã Có Cốt')+'</strong></td>')+'<td>Từ <strong>'+esc(r.ngayBD||'...')+'</strong> đến <strong>'+esc(r.ngayKT||'...')+'</strong></td><td><img class="p-qr-sm" src="'+esc(qrUrl)+'" alt="QR"></td></tr>';
         }).join('')
         +'</tbody></table>'
         +'<div style="margin-top:12px;font-size:10.5pt;color:#444;text-align:center">Quét mã QR để xem thống kê hồ sơ do người thân đang quản lý (chế độ chỉ xem).</div>'
