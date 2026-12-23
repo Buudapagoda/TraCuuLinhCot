@@ -292,6 +292,7 @@ table.tbl td.top-cell{vertical-align:top}
     qrView:null
   };
 
+  // Kiểm tra link quét mã QR ?view=stat&type=cot&mid=123
   function checkUrlParams(){
     try{
       var sp=new URLSearchParams(window.location.search);
@@ -371,6 +372,7 @@ table.tbl td.top-cell{vertical-align:top}
   function nextReusablePersonId(people){var used={};people.forEach(function(p){var n=parseInt(p.id,10);if(!isNaN(n)&&n>=1)used[n]=true});var i=1;while(used[i])i++;return String(i)}
   function parseSlotNum(p){if(p.slotNum)return parseInt(p.slotNum,10)||1;var m=String(p.o||'').match(/(\d+)$/);return m?parseInt(m[1],10):1}
 
+  // Lấy đúng ký hiệu Dãy trên tháp cốt/hình (giữ nguyên cả chữ & số, không gắn ID vị trí)
   function dayText(p){
     if(!p)return '';
     var d=s(p.d||'').toUpperCase();
@@ -394,6 +396,7 @@ table.tbl td.top-cell{vertical-align:top}
     var isHinh=(type==='hinh');
     var zn=normZoneVal(zone,isHinh);
     var loN=norm(loRaw).replace(/^(day|lo|so|o)\s*/,'').replace(/\s+/g,'');
+    var parsed=parseLoSo(loN);
     return DB.positions.filter(function(p){
       if(p.type!==type)return false;
       var pz=normZoneVal(isHinh?(p.tu||'A'):(p.lau||'1'),isHinh);
@@ -498,9 +501,11 @@ table.tbl td.top-cell{vertical-align:top}
     return h.indexOf(n)>-1;
   }
 
+  // Giao diện CHỈ XEM khi quét mã QR trên đơn đăng ký
   function qrReadOnlyView(qr){
     var mp=person(qr.mid,qr.type);
     var recs=recsOfPerson(qr.mid,qr.type);
+    var isHinh=(qr.type==='hinh');
     var h='<div class="bar"><h2>Thống kê '+TYPES[qr.type].label+' do người thân quản lý (Chỉ xem)</h2>'
       +'<button type="button" class="btn small" data-act="exitqr">← Quay về tra cứu</button></div>';
     if(!mp){
@@ -591,6 +596,28 @@ table.tbl td.top-cell{vertical-align:top}
     return{cap:ps.length,co:co,dc:dc,free:Math.max(0,ps.length-co-dc)};
   }
 
+  function mapHTML(type,mode){
+    var ps=DB.positions.filter(function(p){return p.type===type});
+    var h='<section class="map"><h3>Sơ đồ '+esc(lc(TYPES[type].place))+'</h3>';
+    if(!ps.length)return h+'<div class="empty">Chưa có vị trí.</div></section>';
+    var zones=uniq(ps.map(function(p){return type==='hinh'?(p.tu||'A'):(p.lau||'1')})).sort(cmp);
+    h+='<div class="days">';
+    zones.forEach(function(z){
+      var zp=ps.filter(function(p){return (type==='hinh'?(p.tu||'A'):(p.lau||'1'))===z});
+      h+='<div class="day"><h4>'+(type==='hinh'?'Tủ ':'Lầu ')+esc(z)+'</h4>';
+      uniq(zp.map(function(p){return p.d})).sort(cmp).forEach(function(d){
+        h+='<div class="gr"><span class="gl">Dãy '+esc(d)+'</span>';
+        zp.filter(function(p){return p.d===d}).sort(function(a,b){return parseSlotNum(a)-parseSlotNum(b)}).forEach(function(p){
+          var r=recAt(p.id,type),cls=r?(r.status==='datcho'?'datcho':'co'):'';
+          h+='<button type="button" class="cell '+cls+'" data-act="'+(mode==='pos'?'poscell':'cell')+'" data-type="'+type+'" data-id="'+p.id+'" title="'+esc(dayText(p)+(r?' · '+recName(r):' · Trống'))+'">'+esc(dayText(p)||p.id)+'</button>';
+        });
+        h+='</div>';
+      });
+      h+='</div>';
+    });
+    return h+'</div></section>';
+  }
+
   function admin(){
     if(!S.authed){
       S.dlg={kind:'pin',html:function(){return '<div class="ov"><form class="dlg" id="pinf" style="max-width:420px"><div class="dlg-hd"><h2>Đăng nhập quản trị</h2></div><label class="lab">Mã quản trị<input type="password" id="focus-first" autocomplete="off"></label><div class="err" id="pinerr"></div><div class="foot"><button type="button" class="btn" data-act="cancelpin">Hủy</button><button class="btn primary" type="submit">Vào quản trị</button></div></form></div>'}};
@@ -663,7 +690,7 @@ table.tbl td.top-cell{vertical-align:top}
     recs.forEach(function(r){
       var p=pos(r.pid,type)||{},checked=!!S.selectedIds[r.id];
       h+='<tr><td><input type="checkbox" class="rowchk" data-id="'+r.id+'"'+(checked?' checked':'')+'></td>'
-        +'<td>'+esc(r.id)+'</td><td>'+esc(recName(r))+'</td><td>'+esc(r.pd||'—')+'</td><td>'+esc(r.sanh||'—')+'</td>
+        +'<td>'+esc(r.id)+'</td><td>'+esc(recName(r))+'</td><td>'+esc(r.pd||'—')+'</td><td>'+esc(r.sanh||'—')+'</td>'
         +'<td>'+esc(r.matAL||'—')+'</td><td>'+esc(r.matDL||'—')+'</td><td>'+esc(r.tuoi||'—')+'</td>'
         +'<td>'+esc(isHinh?(p.tu||'—'):(p.lau||'—'))+'</td><td>'+esc(dayText(p)||'—')+'</td><td>'+esc(r.ngayKT||'—')+'</td>'
         +'<td><button type="button" class="btn small" data-act="edit" data-type="'+type+'" data-id="'+r.id+'">Sửa</button> '
@@ -771,43 +798,64 @@ table.tbl td.top-cell{vertical-align:top}
     if(type==='hinh') return './GIAY_DK_HINH.docx';
     return count>1 ? './GIAY_DK_COT_Full.docx' : './GIAY_DK_COT.docx';
   }
-  function fetchBinary(url){return fetch(url+'?v='+Date.now()).then(function(res){if(!res.ok)throw new Error('HTTP '+res.status);return res.arrayBuffer()})}
-  function qrPngBytes(type, mid){return fetch(qrImgUrl(type, mid)).then(function(r){return r.arrayBuffer()}).then(function(buf){return new Uint8Array(buf)})}
-  function xmlEscape(str){return String(str==null?'':str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 
+  function fetchBinary(url){
+    return fetch(url+'?v='+Date.now()).then(function(res){
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      return res.arrayBuffer();
+    });
+  }
+
+  function qrPngBytes(type, mid){
+    var url=qrImgUrl(type, mid);
+    return fetch(url).then(function(r){return r.arrayBuffer()}).then(function(buf){return new Uint8Array(buf)});
+  }
+
+  function xmlEscape(str){
+    return String(str==null?'':str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Thay thế placeholder an toàn (hỗ trợ cả tag bị tách rời trong <w:r>/<w:t>)
   function replaceXmlTokens(xml, data){
     var tokenMap={};
-    Object.keys(data).forEach(function(k){if(typeof data[k]==='string')tokenMap[k]=xmlEscape(data[k])});
+    Object.keys(data).forEach(function(k){
+      if(typeof data[k]==='string') tokenMap[k]=xmlEscape(data[k]);
+    });
+    // Xử lý từng đoạn <w:p ...>...</w:p>
     return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g,function(pXml){
       var runs=[];
-      pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml){
+      pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml,offset){
         var tMatch=rXml.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/);
         runs.push({rXml:rXml, text:tMatch?tMatch[1]:''});
         return rXml;
       });
-      if(!runs.length)return pXml;
+      if(!runs.length) return pXml;
       var combined=runs.map(function(x){return x.text}).join('');
       var changed=false;
+      // 1) Thay {Tag}
       var nextCombined=combined.replace(/\{([A-Za-z0-9_]+)\}/g,function(m,k){
         if(Object.prototype.hasOwnProperty.call(tokenMap,k)){changed=true;return tokenMap[k]}
         return m;
       });
+      // 2) Thay các từ khóa rời rạc nếu xuất hiện đúng nguyên token
       ['NgaySinhNT','HoTenCot','PhapDanhNT','MaSoHoSo','HoTenNM','PhapDanhNM','NamSinh','NgayMatAL','MatDL','TuoiAL','TinhTrang','NgayBatDau','NgayKetThuc','ThoiHan'].forEach(function(k){
         if(Object.prototype.hasOwnProperty.call(tokenMap,k)){
           var re=new RegExp('\\b'+k+'\\b','g');
-          if(re.test(nextCombined)){nextCombined=nextCombined.replace(re,tokenMap[k]);changed=true}
+          if(re.test(nextCombined)){nextCombined=nextCombined.replace(re,tokenMap[k]);changed=true;}
         }
       });
-      if(!changed)return pXml;
+      if(!changed) return pXml;
       nextCombined=nextCombined.replace(/[{}]/g,'');
       var replaced=false;
       return pXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,function(rXml){
-        if(!/<w:t[^>]*>/.test(rXml))return rXml;
+        if(!/<w:t[^>]*>/.test(rXml)) return rXml;
         if(!replaced){
           replaced=true;
           if(/<w:rPr\b[^>]*>/.test(rXml)){
-            if(!/<w:b[\s\/>]/.test(rXml))rXml=rXml.replace(/(<w:rPr\b[^>]*>)/,'$1<w:b/>');
-          }else rXml=rXml.replace(/(<w:r\b[^>]*>)/,'$1<w:rPr><w:b/></w:rPr>');
+            if(!/<w:b[\s\/>]/.test(rXml)) rXml=rXml.replace(/(<w:rPr\b[^>]*>)/,'$1<w:b/>');
+          }else{
+            rXml=rXml.replace(/(<w:r\b[^>]*>)/,'$1<w:rPr><w:b/></w:rPr>');
+          }
           return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1'+nextCombined+'$2');
         }
         return rXml.replace(/(<w:t[^>]*>)[\s\S]*?(<\/w:t>)/,'$1$2');
@@ -815,40 +863,63 @@ table.tbl td.top-cell{vertical-align:top}
     });
   }
 
-  function populateItemsTable(xml, items){
+  // Nhân bản dòng mẫu trong bảng Thông tin ký gửi cho từng hồ sơ (hỗ trợ cả Cốt nhiều hủ và Hình thờ)
+  function populateItemsTable(xml, items, isHinh){
     return xml.replace(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g,function(trXml){
-      if(trXml.indexOf('HoTenCot')===-1 && trXml.indexOf('{#items}')===-1 && trXml.indexOf('items.')===-1)return trXml;
-      if(!items.length)return '';
+      if(trXml.indexOf('HoTenCot')===-1 && trXml.indexOf('{#items}')===-1 && trXml.indexOf('items.')===-1) return trXml;
+      if(!items.length) return '';
       return items.map(function(it){
         var row=trXml;
         var map={
-          '{#items}':'','{/items}':'',
-          'STT':xmlEscape(it.STT),'HoTenCot':xmlEscape(it.HoTenCot),'HoTenNM':xmlEscape(it.HoTenNM),
-          'PhapDanhNM':xmlEscape(it.PhapDanhNM),'ViTri':xmlEscape(it.ViTri),'TinhTrang':xmlEscape(it.TinhTrang),
-          'ThoiHan':xmlEscape(it.ThoiHan),'Lầu 3 - P20':xmlEscape(it.ViTri),'Tủ A - G45':xmlEscape(it.ViTri),
-          'Đã có cốt':xmlEscape(it.TinhTrang),'13/10/2010 - 13/10/2020':xmlEscape(it.ThoiHan)
+          '{#items}':'', '{/items}':'',
+          'STT': xmlEscape(it.STT),
+          'HoTenCot': xmlEscape(it.HoTenCot),
+          'HoTenNM': xmlEscape(it.HoTenNM),
+          'PhapDanhNM': xmlEscape(it.PhapDanhNM),
+          'ViTri': xmlEscape(it.ViTri),
+          'TinhTrang': xmlEscape(it.TinhTrang),
+          'ThoiHan': xmlEscape(it.ThoiHan),
+          'Lầu 3 - P20': xmlEscape(it.ViTri),
+          'Tủ A - G45': xmlEscape(it.ViTri),
+          'Đã có cốt': xmlEscape(it.TinhTrang),
+          '13/10/2010 - 13/10/2020': xmlEscape(it.ThoiHan)
         };
-        Object.keys(map).forEach(function(k){row=row.split(k).join(map[k])});
-        row=replaceXmlTokens(row,{STT:it.STT,HoTenCot:it.HoTenCot,HoTenNM:it.HoTenNM,PhapDanhNM:it.PhapDanhNM,ViTri:it.ViTri,TinhTrang:it.TinhTrang,ThoiHan:it.ThoiHan});
+        Object.keys(map).forEach(function(k){
+          row=row.split(k).join(map[k]);
+        });
+        row=replaceXmlTokens(row, {
+          STT:it.STT, HoTenCot:it.HoTenCot, HoTenNM:it.HoTenNM,
+          PhapDanhNM:it.PhapDanhNM, ViTri:it.ViTri, TinhTrang:it.TinhTrang, ThoiHan:it.ThoiHan
+        });
         return row;
       }).join('');
     });
   }
 
+  // Chỉ ghi đè ảnh QR nếu có qrBytes hợp lệ (không ghi đè logo/hình nền)
   function injectQrIntoZip(zip, qrBytes){
-    if(!qrBytes || qrBytes.length<200)return;
+    if(!qrBytes || qrBytes.length < 200) return;
     try{
-      var isPng=qrBytes[0]===0x89 && qrBytes[1]===0x50;
-      var isJpg=qrBytes[0]===0xFF && qrBytes[1]===0xD8;
-      if(!isPng && !isJpg)return;
-      var mediaFiles=Object.keys(zip.files).filter(function(n){return /^word\/media\/.+\.(png|jpe?g)$/i.test(n)}).sort();
-      var smallest=null;
-      mediaFiles.forEach(function(fn){
-        var f=zip.file(fn);
-        var sz=f && f._data ? f._data.uncompressedSize : 99999999;
-        if(sz<60000 && (!smallest || sz<smallest.sz))smallest={fn:fn,sz:sz};
-      });
-      if(smallest)zip.file(smallest.fn,qrBytes);
+      // Kiểm tra xem có phải PNG/JPEG thật không
+      var isPng = qrBytes[0]===0x89 && qrBytes[1]===0x50;
+      var isJpg = qrBytes[0]===0xFF && qrBytes[1]===0xD8;
+      if(!isPng && !isJpg) return;
+      var relsXml = zip.file('word/_rels/document.xml.rels') ? zip.file('word/_rels/document.xml.rels').asText() : '';
+      var docXml = zip.file('word/document.xml') ? zip.file('word/document.xml').asText() : '';
+      // Tìm rId của ảnh nằm gần chữ "Mã Cốt" / "Mã Linh Thờ" hoặc ảnh nhỏ cuối cùng
+      var targetFile = '';
+      var mediaFiles = Object.keys(zip.files).filter(function(n){return /^word\/media\/.+\.(png|jpe?g)$/i.test(n)}).sort();
+      if(mediaFiles.length){
+        // Ưu tiên file ảnh có kích thước nhỏ (thường là ô QR trống màu xanh nhạt)
+        var smallest = null;
+        mediaFiles.forEach(function(fn){
+          var f = zip.file(fn);
+          var sz = f && f._data ? f._data.uncompressedSize : 99999999;
+          if(sz < 60000 && (!smallest || sz < smallest.sz)) smallest = {fn:fn, sz:sz};
+        });
+        if(smallest) targetFile = smallest.fn;
+      }
+      if(targetFile) zip.file(targetFile, qrBytes);
     }catch(e){}
   }
 
@@ -856,71 +927,135 @@ table.tbl td.top-cell{vertical-align:top}
     var mp=person(mid,type)||{};
     var recs=DB.records.filter(function(r){return r.type===type&&recordIds.indexOf(String(r.id))>-1});
     if(!recs.length){S.msg='Vui lòng tích chọn ít nhất 1 hồ sơ để in.';render();return}
-    var isHinh=(type==='hinh'),tplPath=templateFileFor(type,recs.length),maHoSo=mp.id||recs[0].id;
-    var today=new Date(),dStr=String(today.getDate()),mStr=String(today.getMonth()+1),yStr=String(today.getFullYear());
-    var r0=recs[0],p0=pos(r0.pid,type)||{};
+    var isHinh=(type==='hinh');
+    var tplPath=templateFileFor(type, recs.length);
+    var maHoSo=mp.id||recs[0].id;
+    var today=new Date();
+    var dStr=String(today.getDate()), mStr=String(today.getMonth()+1), yStr=String(today.getFullYear());
+    var r0=recs[0], p0=pos(r0.pid,type)||{};
+
     var items=recs.map(function(r,idx){
       var p=pos(r.pid,type)||{};
       var vt=isHinh?('Tủ '+(p.tu||'A')+' - '+dayText(p)):('Lầu '+(p.lau||'1')+' - '+dayText(p));
-      return {STT:String(idx+1),HoTenCot:recName(r),HoTenNM:recName(r),PhapDanhNM:r.pd||'',Lau:p.lau||'',Tu:p.tu||'',Day:dayText(p),ViTri:vt,ID_Cot:isHinh?'':String(r.id),ID_Hinh:isHinh?String(r.id):'',MaQR_Item:(isHinh?'HT':'C')+'_'+String(r.id),TinhTrang:r.status==='datcho'?'Đặt chỗ':(isHinh?'Đã có hình':'Đã có cốt'),ThoiHan:(r.ngayBD||r.ngayKT)?((r.ngayBD||'')+' - '+(r.ngayKT||'')):''};
+      return {
+        STT:String(idx+1),
+        HoTenCot:recName(r),
+        HoTenNM:recName(r),
+        PhapDanhNM:r.pd||'',
+        Lau:p.lau||'',
+        Tu:p.tu||'',
+        Day:dayText(p),
+        ViTri:vt,
+        ID_Cot:isHinh?'':String(r.id),ID_Hinh:isHinh?String(r.id):'',MaQR_Item:(isHinh?'HT':'C')+'_'+String(r.id),TinhTrang:r.status==='datcho'?'Đặt chỗ':(isHinh?'Đã có hình':'Đã có cốt'),ThoiHan:(r.ngayBD||r.ngayKT)?((r.ngayBD||'')+' - '+(r.ngayKT||'')):''
+      };
     });
+
     var data={
-      MaSoHoSo:maHoSo,ID_NguoiThan:maHoSo,ID_Cot:isHinh?'':String(r0.id),ID_Hinh:isHinh?String(r0.id):'',MaQR:qrImgUrl(type,mp.id||r0.mid||''),
-      HoTenNT:mp.name||'',PhapDanhNT:mp.pd||'',NgaySinhNT:mp.dob||'',CCCD:mp.cccd||'',NgayCap:mp.cccdDate||'',NoiCap:mp.cccdPlace||'',
-      DiaChi:mp.addr||'',SDT:mp.phone||'',HoTenNM:recName(r0),PhapDanhNM:r0.pd||'',NamSinh:r0.sanh||'',NgayMatAL:r0.matAL||r0.mat||'',
-      MatDL:r0.matDL||'',TuoiAL:r0.tuoi||'',Lau:p0.lau||'',Tu:p0.tu||'',Day:dayText(p0),
+      MaSoHoSo:maHoSo,ID_NguoiThan:maHoSo,ID_Cot:isHinh?'':String(r0.id),ID_Hinh:isHinh?String(r0.id):'',MaQR:qrImgUrl(type,mp.id||r0.mid||''),HoTenNT:mp.name||'',
+      PhapDanhNT:mp.pd||'',
+      NgaySinhNT:mp.dob||'',
+      CCCD:mp.cccd||'',
+      NgayCap:mp.cccdDate||'',
+      NoiCap:mp.cccdPlace||'',
+      DiaChi:mp.addr||'',
+      SDT:mp.phone||'',
+      HoTenNM:recName(r0),
+      PhapDanhNM:r0.pd||'',
+      NamSinh:r0.sanh||'',
+      NgayMatAL:r0.matAL||r0.mat||'',
+      MatDL:r0.matDL||'',
+      TuoiAL:r0.tuoi||'',
+      Lau:p0.lau||'',
+      Tu:p0.tu||'',
+      Day:dayText(p0),
       ViTri:isHinh?('Tủ '+(p0.tu||'A')+' - '+dayText(p0)):('Lầu '+(p0.lau||'1')+' - '+dayText(p0)),
-      TinhTrang:r0.status==='datcho'?'Đặt chỗ':(isHinh?'Đã có hình':'Đã có cốt'),SoNamDK:'',SoLuong:String(recs.length),
-      NgayBatDau:r0.ngayBD||'',NgayKetThuc:r0.ngayKT||'',ThoiHan:(r0.ngayBD||r0.ngayKT)?((r0.ngayBD||'')+' - '+(r0.ngayKT||'')):'',
-      NgayIn:dStr,ThangIn:mStr,NamIn:yStr
+      TinhTrang:r0.status==='datcho'?'Đặt chỗ':(isHinh?'Đã có hình':'Đã có cốt'),
+      SoNamDK:'',
+      SoLuong:String(recs.length),
+      NgayBatDau:r0.ngayBD||'',
+      NgayKetThuc:r0.ngayKT||'',
+      ThoiHan:(r0.ngayBD||r0.ngayKT)?((r0.ngayBD||'')+' - '+(r0.ngayKT||'')):'',
+      NgayIn:dStr,
+      ThangIn:mStr,
+      NamIn:yStr
     };
+
     S.msg='Đang tải mẫu Word '+tplPath+' và xuất hồ sơ...';render();
-    Promise.all([fetchBinary(tplPath),qrPngBytes(type,mp.id||r0.mid||'').catch(function(){return null})]).then(function(arr){
-      var zip=new window.PizZip(arr[0]);
+
+    Promise.all([
+      fetchBinary(tplPath),
+      qrPngBytes(type, mp.id||r0.mid||'').catch(function(){return null})
+    ]).then(function(arr){
+      var buf=arr[0], qrBytes=arr[1];
+      var zip=new window.PizZip(buf);
+
+      // Xử lý trực tiếp XML của từng file trong zip để giữ nguyên 100% định dạng, bảng, logo, chữ ký
       Object.keys(zip.files).forEach(function(fn){
         if(/^word\/(document|header\d*|footer\d*)\.xml$/.test(fn)){
           var xml=zip.file(fn).asText();
-          xml=populateItemsTable(xml,items);
-          xml=replaceXmlTokens(xml,data);
-          zip.file(fn,xml);
+          xml=populateItemsTable(xml, items, isHinh);
+          xml=replaceXmlTokens(xml, data);
+          zip.file(fn, xml);
         }
       });
-      injectQrIntoZip(zip,arr[1]);
+
+      injectQrIntoZip(zip, qrBytes);
+
       var outBlob=zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
-      var fileName=tplPath.replace(/^\.\//,'').replace(/\.docx$/i,'')+'_'+maHoSo+'.docx';
-      if(window.saveAs)window.saveAs(outBlob,fileName);
-      else{var a=document.createElement('a');a.href=URL.createObjectURL(outBlob);a.download=fileName;document.body.appendChild(a);a.click();a.remove()}
+      var baseName=tplPath.replace(/^\.\//,'').replace(/\.docx$/i,'');
+      var fileName=baseName+'_'+maHoSo+'.docx';
+      if(window.saveAs) window.saveAs(outBlob, fileName);
+      else{
+        var a=document.createElement('a');
+        a.href=URL.createObjectURL(outBlob);
+        a.download=fileName;
+        document.body.appendChild(a);a.click();a.remove();
+      }
       S.msg='Đã tải file Word: '+fileName;render();
     }).catch(function(){
       S.msg='Chưa tìm thấy mẫu Word '+tplPath+' trên GitHub — đang mở bản xem trước để in/lưu PDF.';
-      render();if(fallbackHtmlFn)fallbackHtmlFn();
+      render();
+      if(fallbackHtmlFn) fallbackHtmlFn();
     });
   }
 
   function printDocs(type, mid, recordIds){
-    downloadDocxFromTemplate(type, mid, recordIds, function(){renderPrintPreview(type, mid, recordIds)});
+    downloadDocxFromTemplate(type, mid, recordIds, function(){
+      renderPrintPreview(type, mid, recordIds);
+    });
   }
 
   function renderPrintPreview(type, mid, recordIds){
     var mp=person(mid,type)||{};
     var recs=DB.records.filter(function(r){return r.type===type&&recordIds.indexOf(String(r.id))>-1});
     if(!recs.length){S.msg='Vui lòng tích chọn ít nhất 1 hồ sơ để in.';render();return}
-    var isHinh=(type==='hinh'),maHoSo=mp.id||recs[0].id,qrUrl=qrImgUrl(type,mp.id||recs[0].mid||'');
-    var today=new Date(),dStr=today.getDate(),mStr=today.getMonth()+1,yStr=today.getFullYear();
+    var isHinh=(type==='hinh');
+    var maHoSo=mp.id||recs[0].id;
+    var qrUrl=qrImgUrl(type, mp.id||recs[0].mid||'');
+    var today=new Date();
+    var dStr=today.getDate(), mStr=today.getMonth()+1, yStr=today.getFullYear();
+
     var html='<div class="no-print-bar"><span style="margin-right:auto;font-size:13px">Xem trước bản in A4 (Khổ dọc) — Chọn "Lưu dưới dạng PDF" để tải về</span>'
       +'<button type="button" class="btn primary" onclick="window.print()">In / Lưu PDF</button>'
       +'<button type="button" class="btn" onclick="document.getElementById(&#39;printArea&#39;).style.display=&#39;none&#39;">Đóng</button></div>';
-    var headerHtml='<div class="p-head"><div><div class="p-temple">GIÁO HỘI PHẬT GIÁO VIỆT NAM QUẬN 10<br>CHÙA BỬU ĐÀ</div>'
+
+    var headerHtml='<div class="p-head">'
+      +'<div><div class="p-temple">GIÁO HỘI PHẬT GIÁO VIỆT NAM QUẬN 10<br>CHÙA BỬU ĐÀ</div>'
       +'<div class="p-temple-sub">Đ/C: 419/11 Cách Mạng Tháng 8, P.Hoà Hưng, Tp.Hồ Chí Minh<br>SĐT: 0918.205.182 – 0703.676.073<br>Website: chuabuuda.org - Facebook: chuabuuda</div></div>'
-      +'<div class="p-nation">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc Lập – Tự Do – Hạnh Phúc<br>.....o0...o.....<div class="p-mshs">Mã số hồ sơ: <strong>'+esc(maHoSo)+'</strong></div></div></div>';
+      +'<div class="p-nation">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc Lập – Tự Do – Hạnh Phúc<br>.....o0...o.....'
+      +'<div class="p-mshs">Mã số hồ sơ: <strong>'+esc(maHoSo)+'</strong></div></div></div>';
+
     if(!isHinh && recs.length===1){
-      var r=recs[0],p=pos(r.pid,type)||{},tinhTrang=r.status==='datcho'?'Đặt chỗ':'Đã Có Cốt';
+      var r=recs[0], p=pos(r.pid,type)||{};
+      var tinhTrang=r.status==='datcho'?'Đặt chỗ':'Đã Có Cốt';
       html+='<div class="print-page">'+headerHtml
-        +'<div class="p-title-wrap"><div class="p-title-center"><div class="p-title">ĐƠN XIN ĐĂNG KÝ TRÍ CỐT</div><div>.....o0o.....</div><div class="p-sub">Kính gửi: Thầy Trụ Trì Chùa Bửu Đà</div></div><img class="p-qr" src="'+esc(qrUrl)+'" alt="QR Thống kê"></div>'
+        +'<div class="p-title-wrap"><div class="p-title-center"><div class="p-title">ĐƠN XIN ĐĂNG KÝ TRÍ CỐT</div><div>.....o0o.....</div><div class="p-sub">Kính gửi: Thầy Trụ Trì Chùa Bửu Đà</div></div>'
+        +'<img class="p-qr" src="'+esc(qrUrl)+'" alt="QR Thống kê"></div>'
         +'<div class="p-line-grid"><div>Tôi tên: <strong>'+esc(mp.name||'')+'</strong></div><div>Pháp danh: <strong>'+esc(mp.pd||'')+'</strong></div></div>'
         +'<div class="p-line">Ngày, tháng, năm sinh: <strong>'+esc(mp.dob||'')+'</strong></div>'
         +'<div class="p-line-3"><div>CCCD Số: <strong>'+esc(mp.cccd||'')+'</strong></div><div>Ngày cấp: <strong>'+esc(mp.cccdDate||'')+'</strong></div><div>Nơi cấp: <strong>'+esc(mp.cccdPlace||'')+'</strong></div></div>'
-        +'<div class="p-line">Địa Chỉ: <strong>'+esc(mp.addr||'')+'</strong></div><div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
+        +'<div class="p-line">Địa Chỉ: <strong>'+esc(mp.addr||'')+'</strong></div>'
+        +'<div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
         +'<div class="p-line" style="margin-top:8px"><strong>NAY TÔI LÀM ĐƠN NÀY XIN ĐĂNG KÝ CHỖ ĐỂ CỐT CHO:</strong></div>'
         +'<div class="p-line-grid"><div>Người mất tên: <strong>'+esc(recName(r))+'</strong></div><div>Pháp danh: <strong>'+esc(r.pd||'')+'</strong></div></div>'
         +'<div class="p-line-grid"><div>Sanh: <strong>'+esc(r.sanh||'')+'</strong></div><div>Mất (AL): <strong>'+esc(r.matAL||r.mat||'')+'</strong>'+(r.matDL?' ('+esc(r.matDL)+')':'')+'</div></div>'
@@ -929,20 +1064,59 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="p-commit">Nếu quá thời hạn trên, tôi hoặc thân nhân không đến đăng ký lại chỗ để cốt, chùa được quyền tổ chức thủy táng.</div>'
         +'<div class="p-commit">Tôi xin cam kết và chịu hoàn toàn trách nhiệm về việc đứng tên đăng ký gửi cốt tại bổn tự.</div>'
         +'<div class="p-commit">Giấy đăng ký này được in thành hai (2) bản giống nhau, gia đình giữ một (1) bản, bổn tự giữ một (1) bản.</div>'
-        +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div><div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
-        +'<div class="p-note"><strong>Ghi chú:</strong> - Về việc đăng ký cốt.<br>- Khi gia đình muốn thuyên chuyển hài cốt đi nơi khác, phải đem theo giấy này chùa mới giải quyết.<br>- Nếu gia đình thay đổi chỗ ở hoặc số điện thoại xin vui lòng thông báo lại bổn tự để bổ sung điều chỉnh lại để tiện cho việc liên lạc. Xin cảm ơn.</div></div>';
-    }else{
+        +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div>'
+        +'<div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
+        +'<div class="p-note"><strong>Ghi chú:</strong> - Về việc đăng ký cốt.<br>'
+        +'- Khi gia đình muốn thuyên chuyển hài cốt đi nơi khác, phải đem theo giấy này chùa mới giải quyết.<br>'
+        +'- Nếu gia đình thay đổi chỗ ở hoặc số điện thoại xin vui lòng thông báo lại bổn tự để bổ sung điều chỉnh lại để tiện cho việc liên lạc. Xin cảm ơn.</div></div>';
+
+      html+='<div class="print-page">'
+        +'<div class="p-pcd">'
+        +'<div class="p-pcd-head">CHÙA BỬU ĐÀ<br>SỐ 419/11 CMT8 – P.Hoà Hưng – Tp.Hồ Chí Minh – SĐT: 0918.205.182</div>'
+        +'<div class="p-pcd-title">PHIẾU CÔNG ĐỨC</div>'
+        +'<div class="p-line">Chùa Bửu Đà ghi nhận công đức của:</div>'
+        +'<div class="p-line-grid"><div>Phật tử: <strong>'+esc(mp.name||'')+'</strong></div><div>Pháp danh: <strong>'+esc(mp.pd||'')+'</strong></div></div>'
+        +'<div class="p-line">Địa chỉ: <strong>'+esc(mp.addr||'')+'</strong></div>'
+        +'<div class="p-line">Số tiền (Phẩm vật): ........................................................................................</div>'
+        +'<div class="p-line">Về việc: đăng ký cốt: <strong>'+esc(recName(r))+'</strong>'+(r.pd?' Pd: '+esc(r.pd):'')+' - Lầu: <strong>'+esc(p.lau||'')+'</strong> - Dãy: <strong>'+esc(dayText(p))+'</strong> (V)</div>'
+        +'<div class="p-commit" style="text-indent:0;margin-top:14px">Xin chân thành tri ân và nguyện cầu Tam Bảo gia hộ quý vị được vạn sự kiết tường, thân tâm an lạc.</div>'
+        +'<div style="text-align:right;margin-top:20px"><em>Bửu Đà, ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>TM Bổn tự ký nhận</strong><div style="height:60px"></div></div>'
+        +'</div></div>';
+    } else {
       html+='<div class="print-page">'+headerHtml
-        +'<div class="p-title-wrap"><div class="p-title-center"><div class="p-title">'+(isHinh?'ĐƠN XIN ĐĂNG KÝ TRÍ LINH':'ĐƠN XIN ĐĂNG KÝ TRÍ CỐT')+'</div><div>.....o0o.....</div><div class="p-sub">Kính gửi: Thầy Trụ Trì Chùa Bửu Đà</div></div><img class="p-qr" src="'+esc(qrUrl)+'" alt="QR Thống kê"></div>'
+        +'<div class="p-title-wrap"><div class="p-title-center"><div class="p-title">'+(isHinh?'ĐƠN XIN ĐĂNG KÝ TRÍ LINH':'ĐƠN XIN ĐĂNG KÝ TRÍ CỐT')+'</div><div>.....o0o.....</div><div class="p-sub">Kính gửi: Thầy Trụ Trì Chùa Bửu Đà</div></div>'
+        +'<img class="p-qr" src="'+esc(qrUrl)+'" alt="QR Thống kê"></div>'
         +'<div class="p-line-grid"><div>Tôi tên: <strong>'+esc(mp.name||'')+'</strong></div><div>Pháp danh: <strong>'+esc(mp.pd||'')+'</strong></div></div>'
         +'<div class="p-line">Ngày, tháng, năm sinh: <strong>'+esc(mp.dob||'')+'</strong></div>'
         +'<div class="p-line-3"><div>CCCD Số: <strong>'+esc(mp.cccd||'')+'</strong></div><div>Ngày cấp: <strong>'+esc(mp.cccdDate||'')+'</strong></div><div>Nơi cấp: <strong>'+esc(mp.cccdPlace||'')+'</strong></div></div>'
-        +'<div class="p-line">Địa Chỉ: <strong>'+esc(mp.addr||'')+'</strong></div><div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
+        +'<div class="p-line">Địa Chỉ: <strong>'+esc(mp.addr||'')+'</strong></div>'
+        +'<div class="p-line">Số điện thoại: <strong>'+esc(mp.phone||'')+'</strong></div>'
         +'<div class="p-line" style="margin-top:8px"><strong>NAY TÔI LÀM ĐƠN NÀY XIN ĐĂNG KÝ CHỖ ĐỂ '+(isHinh?'LINH THỜ':'CỐT')+' CHO:</strong></div>'
         +'<div class="p-line">Số lượng '+(isHinh?'linh thờ':'cốt')+': <strong>('+recs.length+')</strong> '+(isHinh?'vị trí':'hủ')+' mặt sau</div>'
         +'<div class="p-dots"></div><div class="p-dots"></div><div class="p-dots"></div>'
-        +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div><div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div></div>';
+        +'<div class="p-commit">Nếu quá thời hạn trên, tôi hoặc thân nhân không đến đăng ký lại chỗ để '+(isHinh?'linh thờ, chùa được hủy bỏ vị trí lưu hình thờ này.':'cốt, chùa được quyền tổ chức thủy táng.')+'</div>'
+        +'<div class="p-commit">Tôi xin cam kết và chịu hoàn toàn trách nhiệm về việc đứng tên đăng ký gửi '+(isHinh?'linh thờ':'cốt')+' tại bổn tự.</div>'
+        +'<div class="p-commit">Giấy đăng ký này được in thành hai (2) bản giống nhau, gia đình giữ một (1) bản, bổn tự giữ một (1) bản.</div>'
+        +'<div class="p-sign"><div><br><strong>TM Bổn tự ký nhận</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div>'
+        +'<div><em>Tp.HCM Ngày '+dStr+' tháng '+mStr+' năm '+yStr+'</em><br><strong>Người làm đơn</strong><br><em>(ký, ghi rõ họ tên)</em><div class="space"></div></div></div>'
+        +'<div class="p-note"><strong>Ghi chú:</strong><br>'
+        +'- Khi gia đình muốn thuyên chuyển '+(isHinh?'linh thờ':'hài cốt')+' đi nơi khác, phải đem theo giấy này chùa mới giải quyết.<br>'
+        +'- Nếu gia đình thay đổi chỗ ở hoặc số điện thoại xin vui lòng thông báo lại bổn tự để bổ sung điều chỉnh lại để tiện cho việc liên lạc. Xin cảm ơn.</div></div>';
+
+      html+='<div class="print-page">'
+        +'<div class="p-title" style="font-size:16pt;text-align:center">THÔNG TIN KÝ GỬI '+(isHinh?'LINH THỜ':'CỐT')+'</div>'
+        +'<div style="text-align:center;font-size:11pt;margin-bottom:8px">Người đăng ký: <strong>'+esc(mp.name||'')+'</strong> &nbsp;|&nbsp; Mã số hồ sơ: <strong>'+esc(maHoSo)+'</strong></div>'
+        +'<table class="p-tbl"><thead><tr><th style="width:36px">STT</th><th>Họ Tên '+(isHinh?'Linh Thờ':'Cốt')+'</th><th>'+(isHinh?'Tủ - Dãy':'Lầu - Dãy')+'</th>'+(isHinh?'':'<th>Tình Trạng</th>')+'<th>Thời Hạn</th><th style="width:76px">Mã QR</th></tr></thead><tbody>'
+        +recs.map(function(r,i){
+          var p=pos(r.pid,type)||{};
+          var vt=(isHinh?'Tủ '+(p.tu||''):'Lầu '+(p.lau||''))+' : '+dayText(p);
+          return '<tr><td style="text-align:center">'+(i+1)+'</td><td><strong>'+esc(recName(r))+'</strong>'+(r.pd?'<br><small>PD: '+esc(r.pd)+'</small>':'')+'</td><td>'+esc(vt)+'</td>'+(isHinh?'':'<td>'+esc(r.status==='datcho'?'Đặt chỗ':'Đã Có Cốt')+'</td>')+'<td>Từ '+esc(r.ngayBD||'...')+' đến '+esc(r.ngayKT||'...')+'</td><td><img class="p-qr-sm" src="'+esc(qrUrl)+'" alt="QR"></td></tr>';
+        }).join('')
+        +'</tbody></table>'
+        +'<div style="margin-top:12px;font-size:10.5pt;color:#444;text-align:center">Quét mã QR để xem thống kê hồ sơ do người thân đang quản lý (chế độ chỉ xem).</div>'
+        +'</div>';
     }
+
     var pa=document.getElementById('printArea');
     pa.innerHTML=html;pa.style.display='block';
   }
@@ -953,6 +1127,24 @@ table.tbl td.top-cell{vertical-align:top}
     var list=pList.filter(function(p){return norm(p.id+' '+p.name+' '+p.phone+' '+p.cccd).indexOf(norm(qt))>-1}).slice(0,8);
     if(!list.length)return '<div class="hint">Chưa có — khi nhập tên sẽ tự tạo mới với ID trống <strong>'+nextReusablePersonId(pList)+'</strong>.</div>';
     return '<div class="pick-list">'+list.map(function(p){var act=String(p.id)===String(selectedId);return '<button type="button" class="pick-item'+(act?' active':'')+'" data-act="pickperson" data-type="'+type+'" data-id="'+p.id+'"><span><strong>ID '+esc(p.id)+' · '+esc(p.name)+'</strong>'+(p.phone?' · '+esc(p.phone):'')+'</span><span>'+(act?'Đã chọn':'Chọn')+'</span></button>'}).join('')+'</div>';
+  }
+
+  function buildPosOptionsHTML(type, selectedPid){
+    var isHinh=(type==='hinh');
+    var ps=DB.positions.filter(function(p){return p.type===type}).slice().sort(function(a,b){
+      var za=isHinh?(a.tu||''):(a.lau||''), zb=isHinh?(b.tu||''):(b.lau||'');
+      return cmp(za,zb)||cmp(a.d,b.d)||(parseSlotNum(a)-parseSlotNum(b));
+    });
+    var h='<option value="">-- Chọn vị trí có sẵn (hoặc nhập Lầu/Tủ + Lô số) --</option>';
+    ps.forEach(function(p){
+      var r=recAt(p.id,type);
+      var stTxt=r?(r.status==='datcho'?'Đặt chỗ':TYPES[type].have):'Trống';
+      var zTxt=isHinh?('Tủ '+(p.tu||'A')):('Lầu '+(p.lau||'1'));
+      var lbl='ID '+p.id+' · '+zTxt+' - '+(dayText(p)||p.o||'')+' ['+stTxt+(r?' · '+recName(r):'')+']';
+      var sel=(String(p.id)===String(selectedPid))?' selected':'';
+      h+='<option value="'+esc(p.id)+'"'+sel+'>'+esc(lbl)+'</option>';
+    });
+    return h;
   }
 
   function buildZoneOptions(type, currentVal){
@@ -994,7 +1186,7 @@ table.tbl td.top-cell{vertical-align:top}
             +'<label class="lab">Dãy / Lô (nhập tay)<input type="text" name="lo" list="daySuggest" value="'+esc(initLo)+'" placeholder="vd: A-G-30" autocomplete="off"><datalist id="daySuggest">'+buildDayOptions(type,initZone,initLo)+'</datalist></label>'
             +'<label class="lab">Tình trạng<select name="status"><option value="co"'+(rec.status!=='datcho'?' selected':'')+'>'+TYPES[type].have+'</option><option value="datcho"'+(rec.status==='datcho'?' selected':'')+'>Đặt chỗ</option></select></label>'
             +'<button type="button" class="btn zalo" data-act="checkposbtn">Kiểm Tra</button>'
-          +'</div><div id="posStatus" class="status-box st-new">Nhập Lầu/Tủ và Dãy / Lô rồi bấm <strong>Kiểm Tra</strong> để xem tình trạng.</div></div>'
+          +'</div><div id="posStatus" class="status-box st-ok">Đang kiểm tra vị trí...</div></div>'
         +'<div class="box"><div class="box-title">Phần 2 · Thông tin người mất</div><div class="f">'
           +'<label>Họ<input type="text" name="ho" id="focus-first" placeholder="vd: Nguyễn Văn" value="'+esc(initHo)+'"></label>'
           +'<label>Tên<input type="text" name="ten" placeholder="vd: An" value="'+esc(initTen)+'"></label>'
@@ -1121,6 +1313,13 @@ table.tbl td.top-cell{vertical-align:top}
     var app=document.getElementById('app');app.innerHTML=h;
     if(S.dlg)app.insertAdjacentHTML('beforeend',S.dlg.html());
     var fe=document.getElementById('focus-first');if(fe)fe.focus();
+    if(S.dlg&&S.dlg.kind==='rec'){
+      var bx=document.getElementById('posStatus');
+      if(bx){
+        bx.className='status-box st-new';
+        bx.textContent='Nhập Lầu/Tủ và Dãy / Lô rồi bấm nút "Kiểm Tra".';
+      }
+    }
   }
 
   var app=document.getElementById('app');
@@ -1143,12 +1342,12 @@ table.tbl td.top-cell{vertical-align:top}
     else if(t.id==='posDayQ'){S.posDayQ=t.value;}
     else if(t.id==='pq'&&S.dlg){var f=document.getElementById('recf'),pm=document.getElementById('pMatches');if(pm)pm.innerHTML=personMatchesHTML(f?f.dataset.type:'cot',t.value,S.dlg.isNewPerson?'':S.dlg.personId)}
     else if(t.form&&t.form.id==='recf'&&/^(zone|lo)$/.test(t.name)){
-      var box=document.getElementById('posStatus');
-      if(box){
-        box.className='status-box st-new';
-        box.textContent='Chưa kiểm tra — bấm nút "Kiểm Tra" để xem tình trạng vị trí.';
+      var bx=document.getElementById('posStatus');
+      if(bx){
+        bx.className='status-box st-new';
+        bx.textContent='Đã thay đổi vị trí — vui lòng bấm nút "Kiểm Tra".';
       }
-      t.form.dataset.posBlocked='';
+      t.form.dataset.posBlocked='0';
     }
     else if(t.form&&t.form.id==='recf'&&t.name==='ngayBD'){
       var raw=s(t.value);
@@ -1308,7 +1507,7 @@ table.tbl td.top-cell{vertical-align:top}
       if(!rn){err.textContent='Nhập họ và tên người rút.';return}
       var rObj={id:rid,name:rn,dob:s(fd.get('dob')),cccd:s(fd.get('cccd')),cccdDate:s(fd.get('cccdDate')),cccdPlace:s(fd.get('cccdPlace')),addr:s(fd.get('addr')),phone:s(fd.get('phone')),items:s(fd.get('items')),lau:s(fd.get('lau')),day:s(fd.get('day')),ngayRut:s(fd.get('ngayRut')),reason:s(fd.get('reason'))};
       if(isNewR)DB.rutCot.push(rObj);else DB.rutCot=DB.rutCot.map(function(x){return String(x.id)===String(rid)?rObj:x});
-      save();S.dlg=null;S.msg='Đã lưu phiếu rút cốt #'+rid+'.';render();return;
+      save();S.dlg=null;if(createdNewPos)S.msg='Đã tự động thêm vị trí mới '+zone2+' - '+lo2+' vào danh sách vị trí và lưu hồ sơ.';render();return;
     }
     if(f.id==='singleposf'){
       var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),parsed=parseLoSo(fd.get('lo')),slot=parseInt(fd.get('slot'),10)||parsed.slot||1;
@@ -1329,7 +1528,7 @@ table.tbl td.top-cell{vertical-align:top}
       checkRecPosUI();if(f.dataset.posBlocked==='1'){err.textContent='Vị trí không hợp lệ hoặc đã có người.';return}
       var D=S.dlg,ty2=f.dataset.type,rid2=f.dataset.id,st=fd.get('status'),name=s((s(fd.get('ho'))+' '+s(fd.get('ten')))||fd.get('name'));
       if(st==='co'&&!name){err.textContent='Cần nhập Họ và tên.';return}
-      var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(f.elements.lo.value).toUpperCase();
+      var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(f.elements.lo.value).toUpperCase(),parsed2=parseLoSo(lo2),d2=parsed2.d,slot2=parsed2.slot||1,o2=parsed2.o||(d2+slot2);
       var stSave=getPosState(ty2,zone2,lo2,rid2);
       var isOwnPos=(!D.isNew && stSave.rec && String(stSave.rec.id)===String(rid2));
       var posBusyBySheet = stSave.pos && (norm(stSave.pos.statusText||'').indexOf('da co')>-1 || norm(stSave.pos.statusText||'').indexOf('dat cho')>-1);
@@ -1361,7 +1560,7 @@ table.tbl td.top-cell{vertical-align:top}
       }
       var nr={id:rid2,type:ty2,name:name,pd:s(fd.get('pd')),sanh:s(fd.get('sanh')),tuoi:fd.get('tuoi'),matAL:s(fd.get('matAL')),matDL:s(fd.get('matDL')),mat:s(fd.get('matAL'))||s(fd.get('matDL')),ngayBD:s(fd.get('ngayBD')),ngayKT:s(fd.get('ngayKT')),pid:pObj.id,mid:midSave,status:st,photo:D.photo||'',link:s(fd.get('link'))};
       if(D.isNew)DB.records.push(nr);else DB.records=DB.records.map(function(x){return (x.type===ty2&&String(x.id)===String(rid2))?nr:x});
-      save();S.dlg=null;if(createdNewPos)S.msg='Đã tự động thêm vị trí mới '+zone2+' - '+lo2+' vào danh sách vị trí và lưu hồ sơ.';render();
+      save();S.dlg=null;render();
     }
   });
 
