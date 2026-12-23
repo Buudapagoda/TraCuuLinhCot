@@ -1343,13 +1343,13 @@ table.tbl td.top-cell{vertical-align:top}
             +'<label class="full">Địa chỉ<input type="text" name="p_addr" value="'+esc(initPerson.addr)+'"></label>'
             +'<label class="full">SĐT<input type="text" name="p_phone" value="'+esc(initPerson.phone)+'"></label>'
           +'</div></div>'
-        +'<div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="submit" class="btn primary">Lưu '+TYPES[type].label+'</button></div>'
+        +'<div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn primary">Lưu '+TYPES[type].label+'</button></div>'
       +'</form></div>';
     }};
   }
 
   function personDialog(mp,type,isNew){
-    return{kind:'person',html:function(){return '<div class="ov"><form class="dlg" id="personf" data-id="'+esc(mp.id)+'" data-type="'+type+'" data-new="'+(isNew?1:0)+'" style="max-width:560px"><div class="dlg-hd"><h2>'+(isNew?'Thêm':'Sửa')+' người thân '+TYPES[type].label+' (ID '+esc(mp.id)+')</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">Họ và tên<input type="text" name="name" id="focus-first" value="'+esc(mp.name)+'"></label><label>Pháp danh<input type="text" name="pd" value="'+esc(mp.pd)+'"></label><label>Năm sinh<input type="text" name="dob" value="'+esc(mp.dob)+'"></label><label>CCCD<input type="text" name="cccd" value="'+esc(mp.cccd)+'"></label><label>Ngày cấp<input type="text" name="cccdDate" value="'+esc(mp.cccdDate)+'"></label><label class="full">Nơi cấp<input type="text" name="cccdPlace" value="'+esc(mp.cccdPlace)+'"></label><label class="full">Địa chỉ<input type="text" name="addr" value="'+esc(mp.addr)+'"></label><label class="full">SĐT<input type="text" name="phone" value="'+esc(mp.phone)+'"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="submit" class="btn primary">Lưu</button></div></form></div>'}}
+    return{kind:'person',html:function(){return '<div class="ov"><form class="dlg" id="personf" data-id="'+esc(mp.id)+'" data-type="'+type+'" data-new="'+(isNew?1:0)+'" style="max-width:560px"><div class="dlg-hd"><h2>'+(isNew?'Thêm':'Sửa')+' người thân '+TYPES[type].label+' (ID '+esc(mp.id)+')</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">Họ và tên<input type="text" name="name" id="focus-first" value="'+esc(mp.name)+'"></label><label>Pháp danh<input type="text" name="pd" value="'+esc(mp.pd)+'"></label><label>Năm sinh<input type="text" name="dob" value="'+esc(mp.dob)+'"></label><label>CCCD<input type="text" name="cccd" value="'+esc(mp.cccd)+'"></label><label>Ngày cấp<input type="text" name="cccdDate" value="'+esc(mp.cccdDate)+'"></label><label class="full">Nơi cấp<input type="text" name="cccdPlace" value="'+esc(mp.cccdPlace)+'"></label><label class="full">Địa chỉ<input type="text" name="addr" value="'+esc(mp.addr)+'"></label><label class="full">SĐT<input type="text" name="phone" value="'+esc(mp.phone)+'"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn primary">Lưu</button></div></form></div>'}}
   }
 
   function rutDialog(r,isNew){
@@ -1364,23 +1364,24 @@ table.tbl td.top-cell{vertical-align:top}
           +'<label>Ngày cấp<input type="text" name="cccdDate" value="'+esc(r.cccdDate)+'"></label>'
           +'<label class="full">Nơi cấp<input type="text" name="cccdPlace" value="'+esc(r.cccdPlace)+'"></label>'
           +'<label class="full">Địa chỉ<input type="text" name="addr" value="'+esc(r.addr)+'"></label>'
-          +'<label class="full">Cốt / Hình rút đi (nhập nhiều cốt: mỗi dòng 1 tên)<textarea name="items" rows="4" placeholder="Ví dụ:&#10;Nguyễn Văn A (Lầu 1 - Dãy K48)&#10;Trần Thị B (Lầu 2 - Dãy D16)">'+esc(r.items)+'</textarea></label>'
-          +'<label>Lầu / Tủ (có thể nhập nhiều dòng)<textarea name="lau" rows="2" placeholder="1&#10;2">'+esc(r.lau)+'</textarea></label>'
-          +'<label>Dãy (có thể nhập nhiều dòng)<textarea name="day" rows="2" placeholder="K48&#10;D16">'+esc(r.day)+'</textarea></label>'
+          +'<div class="full hint" style="margin:0">Nhấn Shift + Enter hoặc nút Xuống dòng để nhập nhiều dòng.</div>'
+          +'<div class="full"><label>Cốt / Hình rút đi (mỗi dòng 1 tên)<textarea name="items" rows="4" placeholder="Ví dụ:&#10;Nguyễn Văn A (Lầu 1 - Dãy K48)&#10;Trần Thị B (Lầu 2 - Dãy D16)">'+esc(r.items)+'</textarea></label><button type="button" class="btn small" data-act="rut-newline" data-field="items" style="margin-top:4px">Xuống dòng</button></div>'
+          +'<div><label>Lầu / Tủ (có thể nhập nhiều dòng)<textarea name="lau" rows="2" placeholder="1&#10;2">'+esc(r.lau)+'</textarea></label><button type="button" class="btn small" data-act="rut-newline" data-field="lau" style="margin-top:4px">Xuống dòng</button></div>'
+          +'<div><label>Dãy (có thể nhập nhiều dòng)<textarea name="day" rows="2" placeholder="K48&#10;D16">'+esc(r.day)+'</textarea></label><button type="button" class="btn small" data-act="rut-newline" data-field="day" style="margin-top:4px">Xuống dòng</button></div>'
           +'<label>Ngày rút<input type="text" name="ngayRut" value="'+esc(r.ngayRut)+'"></label>'
           +'<label>Lý do rút<input type="text" name="reason" value="'+esc(r.reason)+'"></label>'
-        +'</div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="submit" class="btn primary">Lưu phiếu rút</button></div></form></div>';
+        +'</div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn primary">Lưu phiếu rút</button></div></form></div>';
     }};
   }
 
   function singlePosDialog(type){
     var isHinh=(type==='hinh');
-    return{kind:'singlepos',html:function(){return '<div class="ov"><form class="dlg" id="singleposf" data-type="'+type+'" style="max-width:440px"><div class="dlg-hd"><h2>+ Thêm Vị Trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label>Lô số / Dãy<input type="text" name="lo" placeholder="vd: A7 hoặc O80"></label><label>Số ô (nếu tách)<input type="number" name="slot" min="1" value="1"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="submit" class="btn ok">Lưu vị trí</button></div></form></div>'}}
+    return{kind:'singlepos',html:function(){return '<div class="ov"><form class="dlg" id="singleposf" data-type="'+type+'" style="max-width:440px"><div class="dlg-hd"><h2>+ Thêm Vị Trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label>Lô số / Dãy<input type="text" name="lo" placeholder="vd: A7 hoặc O80"></label><label>Số ô (nếu tách)<input type="number" name="slot" min="1" value="1"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn ok">Lưu vị trí</button></div></form></div>'}}
   }
 
   function bulkDialog(type){
     var isHinh=(type==='hinh');
-    return{kind:'bulk',html:function(){return '<div class="ov"><form class="dlg" id="bulkf" data-type="'+type+'" style="max-width:460px"><div class="dlg-hd"><h2>Thêm vị trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label class="full">Dãy<input type="text" name="d" value="A"></label><label>Từ ô<input type="number" name="o1" min="1" value="1"></label><label>Đến ô<input type="number" name="o2" min="1" value="100"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="submit" class="btn primary">Tạo dãy</button></div></form></div>'}}
+    return{kind:'bulk',html:function(){return '<div class="ov"><form class="dlg" id="bulkf" data-type="'+type+'" style="max-width:460px"><div class="dlg-hd"><h2>Thêm vị trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label class="full">Dãy<input type="text" name="d" value="A"></label><label>Từ ô<input type="number" name="o1" min="1" value="1"></label><label>Đến ô<input type="number" name="o2" min="1" value="100"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn primary">Tạo dãy</button></div></form></div>'}}
   }
 
   function parseLoSo(raw){
@@ -1447,6 +1448,7 @@ table.tbl td.top-cell{vertical-align:top}
     }
     var app=document.getElementById('app');app.innerHTML=h;
     if(S.dlg)app.insertAdjacentHTML('beforeend',S.dlg.html());
+    configureEntryForms(app);
     var fe=document.getElementById('focus-first');if(fe)fe.focus();
     if(S.dlg&&S.dlg.kind==='rec'){
       var bx=document.getElementById('posStatus');
@@ -1461,6 +1463,38 @@ table.tbl td.top-cell{vertical-align:top}
   }
 
   var app=document.getElementById('app');
+  var ENTRY_FORMS=['recf','personf','rutf','singleposf','bulkf'];
+  var explicitSaveForm=null;
+  function isEntryForm(f){return !!(f&&ENTRY_FORMS.indexOf(f.id)!==-1)}
+  function entryFields(f){
+    return Array.from(f.querySelectorAll('input,select,textarea')).filter(function(i){
+      var typ=String(i.type||'').toLowerCase();
+      return !i.disabled&&!i.readOnly&&!i.hidden&&i.tabIndex>=0&&
+        ['hidden','file','button','submit','reset','image'].indexOf(typ)===-1&&
+        !i.closest('[hidden]');
+    });
+  }
+  function configureEntryForms(root){
+    ENTRY_FORMS.forEach(function(id){
+      var f=root.querySelector('#'+id);
+      if(f)entryFields(f).forEach(function(i){i.setAttribute('enterkeyhint','next')});
+    });
+  }
+  function focusNextEntryField(f,current){
+    var fields=entryFields(f),idx=fields.indexOf(current);
+    // Ở ô cuối, giữ nguyên tiêu điểm: không tự đưa tiêu điểm sang nút Lưu.
+    if(idx>=0&&idx+1<fields.length)fields[idx+1].focus();
+  }
+  function submitEntryByButton(f){
+    if(!isEntryForm(f))return;
+    explicitSaveForm=f;
+    try{
+      // requestSubmit vẫn thực hiện kiểm tra min/max/required trước khi gọi sự kiện submit.
+      if(typeof f.requestSubmit==='function')f.requestSubmit();
+      else if(f.checkValidity())f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+      else if(typeof f.reportValidity==='function')f.reportValidity();
+    }finally{explicitSaveForm=null}
+  }
   function keepFocus(id){var el=document.getElementById(id);if(!el)return;var p=el.selectionStart;render();var n=document.getElementById(id);if(n){n.focus();n.setSelectionRange(p,p)}}
 
   document.getElementById('hdrCtrl').addEventListener('click',function(e){
@@ -1523,6 +1557,15 @@ table.tbl td.top-cell{vertical-align:top}
   app.addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act,id=b.dataset.id,type=b.dataset.type;
+    if(a==='save-entry'){submitEntryByButton(b.form);return}
+    if(a==='rut-newline'){
+      var rf=b.form,ta=rf&&rf.id==='rutf'&&rf.elements[b.dataset.field];
+      if(ta&&ta.tagName==='TEXTAREA'){
+        var start=ta.selectionStart,end=ta.selectionEnd;
+        ta.setRangeText('\n',start,end,'end');ta.focus();
+      }
+      return;
+    }
     if(a==='exitqr'){S.qrView=null;try{window.history.replaceState({},'',window.location.pathname)}catch(err){}render()}
     else if(a==='filt'){S.filt=b.dataset.v;S.pages.devotee=1;render()}
     else if(a==='tab'){S.tab=b.dataset.v;S.aq='';S.arm=null;S.armRut=null;S.statCtx=null;render()}
@@ -1610,17 +1653,28 @@ table.tbl td.top-cell{vertical-align:top}
   });
 
   app.addEventListener('keydown',function(e){
-    var f=e.target&&e.target.form;
-    if(f&&f.id==='recf'&&e.key==='Enter'&&e.target.tagName!=='TEXTAREA'&&e.target.type!=='submit'){
-      e.preventDefault();
-      var inputs=Array.from(f.querySelectorAll('input,select,textarea')).filter(function(i){return !i.disabled&&i.type!=='hidden'&&i.type!=='file'});
-      var idx=inputs.indexOf(e.target);
-      if(idx>-1&&idx<inputs.length-1)inputs[idx+1].focus();
-    }
+    var t=e.target,f=t&&t.form;
+    if(!isEntryForm(f)||e.key!=='Enter')return;
+    // Không gián đoạn việc chọn dấu/hoàn thành chữ bằng bộ gõ tiếng Việt.
+    if(e.isComposing||e.keyCode===229)return;
+    // Cho phép kích hoạt nút đã được chọn rõ ràng, và mở hộp chọn ảnh bằng bàn phím.
+    if(t.tagName!=='INPUT'&&t.tagName!=='SELECT'&&t.tagName!=='TEXTAREA')return;
+    if(t.type==='file'||t.type==='button'||t.type==='submit')return;
+    // Ô nhiều dòng: Shift+Enter xuống dòng, Enter thường chuyển ô.
+    if(t.tagName==='TEXTAREA'&&e.shiftKey)return;
+    e.preventDefault();
+    focusNextEntryField(f,t);
   });
 
   app.addEventListener('submit',function(e){
-    e.preventDefault();var f=e.target,fd=new FormData(f),err=document.getElementById('ferr');
+    e.preventDefault();var f=e.target;
+    // Chỉ lưu biểu mẫu nhập liệu nếu nút Lưu/Tạo dãy được kích hoạt rõ ràng.
+    // Chặn cả trường hợp bàn phím điện thoại gửi submit mà không phát keydown.
+    if(isEntryForm(f)&&explicitSaveForm!==f){
+      focusNextEntryField(f,document.activeElement);
+      return;
+    }
+    var fd=new FormData(f),err=document.getElementById('ferr');
     if(f.id==='devSearchForm'){S.qDraft=s(fd.get('q'));S.q=S.qDraft;S.pages.devotee=1;render();return}
     if(f.id==='pinf'){
       var pinVal=s(f.querySelector('input').value),pinErr=document.getElementById('pinerr');
@@ -1649,7 +1703,7 @@ table.tbl td.top-cell{vertical-align:top}
       if(!rn){err.textContent='Nhập họ và tên người rút.';return}
       var rObj={id:rid,name:rn,dob:s(fd.get('dob')),cccd:s(fd.get('cccd')),cccdDate:s(fd.get('cccdDate')),cccdPlace:s(fd.get('cccdPlace')),addr:s(fd.get('addr')),phone:s(fd.get('phone')),items:s(fd.get('items')),lau:s(fd.get('lau')),day:s(fd.get('day')),ngayRut:s(fd.get('ngayRut')),reason:s(fd.get('reason'))};
       if(isNewR)DB.rutCot.push(rObj);else DB.rutCot=DB.rutCot.map(function(x){return String(x.id)===String(rid)?rObj:x});
-      save();S.dlg=null;if(createdNewPos)S.msg='Đã tự động thêm vị trí mới '+zone2+' - '+lo2+' vào danh sách vị trí và lưu hồ sơ.';render();return;
+      save();S.dlg=null;S.msg='Đã lưu phiếu rút cốt.';render();return;
     }
     if(f.id==='singleposf'){
       var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),parsed=parseLoSo(fd.get('lo')),slot=parseInt(fd.get('slot'),10)||parsed.slot||1;
