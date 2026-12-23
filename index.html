@@ -25,8 +25,8 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .top{position:sticky;top:0;z-index:15;background:rgba(16,18,15,.96);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 .top-in{width:100%;max-width:none;margin:0 auto;padding:10px 18px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px}
-.logo-circle{width:42px;height:42px;border-radius:999px;border:1.5px solid var(--accent);background:#fff;display:grid;place-items:center;overflow:hidden;flex:none;padding:3px;color:var(--accent);font-family:var(--font-display);font-weight:700}
-.logo-circle img{width:100%;height:100%;object-fit:contain;border-radius:999px}
+.logo-circle{width:46px;height:46px;border-radius:999px;border:2px solid var(--accent);background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;padding:4px;color:var(--accent);font-family:var(--font-display);font-weight:700}
+.logo-circle img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center;display:block}
 .brand-title{font-family:var(--font-display);font-size:18px;color:#F7D77B;font-weight:600}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--accent);border-radius:999px;overflow:hidden;background:#161915}
@@ -44,9 +44,9 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .note{background:var(--accent-soft);border:1px solid var(--accent);border-radius:8px;padding:10px 14px;font-size:13px;margin:12px 0;color:#F8E7BE}
 .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
 
-.hero{margin:16px 0 22px;border-radius:16px;border:2px solid var(--accent);box-shadow:0 0 0 3px rgba(224,168,59,.18),0 14px 36px rgba(0,0,0,.45);
-  background:linear-gradient(180deg,rgba(15,12,8,.62),rgba(15,12,8,.78)),url('./bg-search-banner.png') center/cover no-repeat;
-  min-height:310px;padding:28px 20px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center}
+.hero{margin:16px 0 22px;border-radius:16px;border:2px solid var(--accent);box-shadow:0 0 0 3px rgba(224,168,59,.22),0 14px 36px rgba(0,0,0,.5);
+  background:linear-gradient(90deg,rgba(15,12,8,.10) 0%,rgba(15,12,8,.34) 28%,rgba(15,12,8,.46) 65%,rgba(15,12,8,.22) 100%),url('./bg-search-banner.png') center top/cover no-repeat;
+  min-height:360px;padding:34px 28px 34px 240px;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center}
 .hero h2{font-size:clamp(22px,3.6vw,34px);color:#F7D77B;letter-spacing:.03em;text-shadow:0 2px 10px rgba(0,0,0,.85)}
 .hero .quote{margin:0;color:#EFE3C2;font-style:italic;font-size:14px;max-width:640px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
@@ -78,9 +78,10 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .card.hinh .c-pos{color:#79D4A6}
 .link-btn{border:0;background:transparent;color:var(--accent);font-weight:700;padding:0;font-size:12.5px}
 
-.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:16px 0 10px;border-bottom:1px solid var(--line)}
-.tabs button{border:0;border-bottom:2px solid transparent;background:transparent;padding:9px 13px;color:var(--muted);margin-bottom:-1px;font-size:14px}
-.tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent);font-weight:700}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 12px;padding:6px;background:rgba(18,22,19,.92);border:1px solid var(--line);border-radius:12px}
+.tabs button{position:relative;border:1px solid transparent;border-radius:9px;background:transparent;padding:9px 14px;color:var(--muted);font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:all .15s ease}
+.tabs button:hover{background:rgba(224,168,59,.12);color:#F7D77B}
+.tabs button[aria-selected=true]{background:linear-gradient(180deg,#f5c85c,#c98a1e);color:#1d1405;border-color:#e0a83b;font-weight:700;box-shadow:0 3px 10px rgba(224,168,59,.28)}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .bar input{flex:1 1 220px;width:auto}
 .bar h2{font-size:19px;flex:1 1 100%}
@@ -157,8 +158,8 @@ table.tbl td.nowrap{white-space:nowrap}
 .pick-item.active{border-color:var(--ok);background:var(--ok-soft)}
 
 .site-footer{margin-top:34px;background:linear-gradient(180deg,#f5be2c,#d99a12);color:#1d1608;padding:26px 16px;text-align:center}
-.footer-logo{width:74px;height:74px;margin:0 auto 10px;border-radius:999px;background:#fff;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.22);overflow:hidden;display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:24px;color:#8a5a00}
-.footer-logo img{width:100%;height:100%;object-fit:cover}
+.footer-logo{width:80px;height:80px;margin:0 auto 10px;border-radius:999px;background:#fff;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.22);overflow:hidden;display:flex;align-items:center;justify-content:center;padding:5px;font-family:var(--font-display);font-weight:700;font-size:24px;color:#8a5a00}
+.footer-logo img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center;display:block}
 .site-footer h3{font-size:21px;color:#1b1407;letter-spacing:.04em}
 .site-footer p{margin:5px 0;font-size:13.5px}
 .site-footer .copy{font-size:12.5px;opacity:.85;margin-top:8px}
@@ -207,7 +208,7 @@ table.tbl td.pre-cell{white-space:pre-line;vertical-align:top;line-height:1.55}
 table.tbl td.top-cell{vertical-align:top}
 @media (max-width:768px){
   .wrap{padding:0 10px 32px}
-  .hero{background:linear-gradient(180deg,rgba(15,12,8,.62),rgba(15,12,8,.8)),url('./bg-search-banner-mobile.png') center/cover no-repeat}
+  .hero{padding:26px 14px;min-height:310px;background:linear-gradient(180deg,rgba(15,12,8,.24),rgba(15,12,8,.58)),url('./bg-search-banner-mobile.png') center top/cover no-repeat}
   .cards{grid-template-columns:1fr}
   .detail-layout{grid-template-columns:1fr}
   .detail-photo{width:130px;height:170px;margin:0 auto}
@@ -1105,7 +1106,7 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="box"><div class="box-title">Tầng 2 · Vị trí an vị</div>'
           +'<div style="display:grid;grid-template-columns:110px 1fr 180px auto;gap:10px;align-items:end">'
           +'<label class="lab">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" value="'+esc(p?(isHinh?(p.tu||'A'):(p.lau||'1')):(isHinh?'A':'1'))+'"></label>'
-          +'<label class="lab">Lô số / Dãy<input type="text" name="lo" placeholder="vd: A1, O80, G45" value="'+esc(p?(p.o||dayText(p)||''):'')+'"></label>'
+          +'<label class="lab">Lô số / Dãy<input type="text" name="lo" placeholder="vd: A1, O80, G45" value="'+esc(p?(dayText(p)||p.o||''):'')+'"></label>'
           +'<label class="lab">Tình trạng vị trí<select name="posStateView" disabled>'
             +'<option value="free">Trống</option>'
             +'<option value="co">'+TYPES[type].have+'</option>'
@@ -1192,9 +1193,14 @@ table.tbl td.top-cell{vertical-align:top}
       box.textContent='Nhập Lầu/Tủ và Lô số / Dãy (vd: A1).';
       f.dataset.posBlocked='1';return;
     }
+    var isEditMode=(f.dataset.new==='0');
     var st=getPosState(type,zone,loRaw,rid);
     if(selView) selView.value=(st.state==='datcho'?'datcho':(st.state==='co'?'co':'free'));
-    if(!st.exists){
+    if(isEditMode && st.rec && String(st.rec.id)===String(rid)){
+      box.className='status-box st-ok';
+      box.textContent='Đang sửa hồ sơ tại vị trí '+zone+' - '+loRaw+' (độc lập vị trí — có thể gia hạn / cập nhật tự do).';
+      f.dataset.posBlocked='0';
+    }else if(!st.exists){
       box.className='status-box st-new';
       box.textContent='Vị trí '+zone+' - '+loRaw+' chưa có — khi lưu sẽ tự động thêm mới vị trí (Trống).';
       f.dataset.posBlocked='0';
@@ -1260,6 +1266,16 @@ table.tbl td.top-cell{vertical-align:top}
     else if(t.id==='posDayQ'){S.posDayQ=t.value;}
     else if(t.id==='pq'&&S.dlg){var f=document.getElementById('recf'),pm=document.getElementById('pMatches');if(pm)pm.innerHTML=personMatchesHTML(f?f.dataset.type:'cot',t.value,S.dlg.isNewPerson?'':S.dlg.personId)}
     else if(t.form&&t.form.id==='recf'&&/^(zone|lo)$/.test(t.name))checkRecPosUI();
+    else if(t.form&&t.form.id==='recf'&&t.name==='ngayBD'){
+      var raw=s(t.value);
+      var m=raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if(m && t.form.elements.ngayKT){
+        var d=m[1].padStart(2,'0'), mo=m[2].padStart(2,'0'), y=parseInt(m[3],10)+10;
+        t.form.elements.ngayKT.value=d+'/'+mo+'/'+y;
+      }else if(/^\d{4}$/.test(raw) && t.form.elements.ngayKT){
+        t.form.elements.ngayKT.value=String(parseInt(raw,10)+10);
+      }
+    }
   });
 
   app.addEventListener('change',function(e){
@@ -1399,7 +1415,8 @@ table.tbl td.top-cell{vertical-align:top}
       if(st==='co'&&!name){err.textContent='Cần nhập Họ và tên.';return}
       var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(f.elements.lo.value).toUpperCase(),parsed2=parseLoSo(lo2),d2=parsed2.d,slot2=parsed2.slot||1,o2=parsed2.o||(d2+slot2);
       var stSave=getPosState(ty2,zone2,lo2,rid2);
-      if(stSave.exists && stSave.state!=='free'){err.textContent='Vị trí '+zone2+' - '+lo2+' đang ở trạng thái '+stSave.label+', không thể lưu.';return}
+      var isOwnPos=(!D.isNew && stSave.rec && String(stSave.rec.id)===String(rid2));
+      if(!isOwnPos && stSave.exists && stSave.state!=='free'){err.textContent='Vị trí '+zone2+' - '+lo2+' đang ở trạng thái '+stSave.label+', không thể lưu.';return}
       var oldPid=(!D.isNew && D.rec) ? D.rec.pid : '';
       var pObj=stSave.pos;
       if(!pObj){pObj={id:nextNumericId(DB.positions),type:ty2,d:d2,o:o2,slotNum:slot2,statusText:(st==='datcho'?'Đặt chỗ':TYPES[ty2].have)};if(ty2==='hinh')pObj.tu=zone2;else pObj.lau=zone2;DB.positions.push(pObj)}
