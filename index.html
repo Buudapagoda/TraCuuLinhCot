@@ -235,6 +235,13 @@ table.tbl td.top-cell{vertical-align:top}
   table.tbl td.col-act::before{display:none}
   table.tbl td.col-act .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 }
+
+  .save-notice{border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin:10px 0;background:#f8fafc;color:#334155}
+  .save-notice.saving{border-color:#eab308;background:#fffbeb;color:#854d0e}
+  .save-notice.success{border-color:#86efac;background:#f0fdf4;color:#166534}
+  .save-notice.failed{border-color:#fca5a5;background:#fef2f2;color:#991b1b}
+  .save-notice strong{display:block;margin-bottom:4px}
+  .save-notice .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 </style>
 </head><body>
 <header class="top">
@@ -287,6 +294,10 @@ table.tbl td.top-cell{vertical-align:top}
   function emptyDB(){return {peopleCot:[],peopleHinh:[],positions:[],records:[],rutCot:[],logoUrl:LOGO_URL}}
   var DB=emptyDB(), PENDING_DELETED_PHOTOS=[], ADMIN_PIN='', SEARCH_TIMER=null;
   var DATA_READY=false, DATA_LOADING=false, CACHE_MODE='', LOAD_ERROR='', LOAD_ID=0;
+  var SAVE_KEY='buuda-pending-save-v1', PENDING_SAVE=null, SAVE_BUSY=false, SAVE_PROTECTED=false;
+  var SERVER_REVISION=null, SERVER_PHASE='', SAVE_FEEDBACK=null;
+  var SAVE_TIMEOUT=120000; // hết thời gian chờ chỉ là chưa xác nhận, không kết luận chưa ghi
+
   var CACHE_LIMIT=2500000; // giới hạn bản lưu nhẹ, không chứa dữ liệu người thân
 
   var S={
@@ -324,7 +335,54 @@ table.tbl td.top-cell{vertical-align:top}
     });
   }
 
-  function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){}}
+  function hasCompleteDB(db){
+    return !!(db&&['peopleCot','peopleHinh','positions','records','rutCot'].every(function(k){return Array.isArray(db[k])}));
+  }
+  function restorePendingSave(){
+    try{
+      var raw=sessionStorage.getItem(SAVE_KEY),x=raw?JSON.parse(raw):null;
+      if(x&&x.id&&typeof x.baseRevision==='string'&&hasCompleteDB(x.db)&&Array.isArray(x.deletedPhotos)){
+        PENDING_SAVE=x;SAVE_PROTECTED=true;
+        SAVE_FEEDBACK={kind:'failed',message:'Phát hiện lần lưu trước chưa được xác nhận. Đăng nhập Admin để kiểm tra hoặc gửi lại.'};
+      }
+    }catch(e){}
+  }
+  function keepPendingSave(){
+    try{
+      sessionStorage.setItem(SAVE_KEY,JSON.stringify(PENDING_SAVE));
+      SAVE_PROTECTED=true;
+    }catch(e){SAVE_PROTECTED=false}
+  }
+  function clearPendingSave(){
+    try{sessionStorage.removeItem(SAVE_KEY)}catch(e){}
+    PENDING_SAVE=null;SAVE_PROTECTED=false;PENDING_DELETED_PHOTOS=[];
+  }
+  function pendingBackup(){
+    if(!PENDING_SAVE||!S.authed)return;
+    if(!window.confirm('Bản sao chứa thông tin cá nhân của hồ sơ. Chỉ lưu trên máy quản trị an toàn. Tiếp tục tải bản sao?'))return;
+    var url=URL.createObjectURL(new Blob([JSON.stringify(PENDING_SAVE,null,2)],{type:'application/json'}));
+    var a=document.createElement('a');a.href=url;a.download='ho-so-cho-dong-bo-'+PENDING_SAVE.id+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1000);
+  }
+  function saveNotice(){
+    if(S.mode!=='admin'||!S.authed)return '';
+    if(!SAVE_FEEDBACK&&!PENDING_SAVE){
+      if(SERVER_PHASE==='pending')return '<div class="save-notice failed"><strong>Có lần lưu trước trên máy chủ chưa được xác nhận.</strong> Hãy kiểm tra Google Sheets trước khi thực hiện thay đổi mới.</div>';
+      return '';
+    }
+    var f=SAVE_FEEDBACK||{kind:'failed',message:'Có dữ liệu đang chờ xác nhận.'};
+    var title=f.kind==='saving'?'Đang lưu dữ liệu lên Google Sheets…':(f.kind==='success'?'Đã lưu thành công lên Google Sheets':'CHƯA XÁC NHẬN LƯU THÀNH CÔNG');
+    var h='<div class="save-notice '+f.kind+'" role="'+(f.kind==='failed'?'alert':'status')+'" aria-live="polite"><strong>'+esc(title)+'</strong>'+esc(f.message||'');
+    if(PENDING_SAVE){
+      h+='<div style="margin-top:6px">'+esc(SAVE_PROTECTED?'Có bản chờ trong phiên trình duyệt này (F5 vẫn còn); không đóng tab cho đến khi xác nhận.':'Bản chờ chỉ còn trong bộ nhớ trang vì không lưu tạm được vào trình duyệt. KHÔNG tải lại hay đóng tab.')+'</div>';
+      if(!SAVE_BUSY)h+='<div class="acts">'+(!f.conflict?'<button type="button" class="btn primary" data-act="retry-save">Kiểm tra / Lưu lại</button>':'')+'<button type="button" class="btn" data-act="backup-pending">Tải bản sao dữ liệu chờ</button><button type="button" class="btn danger" data-act="discard-pending">Bỏ bản chờ và tải Sheet</button></div>';
+    }
+    return h+'</div>';
+  }
+  function makeSaveId(){
+    if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();
+    return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+  }
+
   // Chỉ lưu các trường cơ bản của hồ sơ người mất để hiển thị nhanh.
   // Không lưu SĐT, CCCD, địa chỉ, phiếu rút hay toàn bộ dữ liệu quản trị trong bộ nhớ tra cứu.
   function publicSnapshot(source,latestOnly){
@@ -395,14 +453,50 @@ table.tbl td.top-cell{vertical-align:top}
     render();
   }
 
-  function save(){
-    saveLocal();applyLogos();
-    if(!API_URL)return;
-    var delBatch=PENDING_DELETED_PHOTOS.slice();
-    fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveAll',pin:ADMIN_PIN,db:DB,deletedPhotos:delBatch})})
-      .then(function(r){return r.json()})
-      .then(function(res){if(res&&res.ok)PENDING_DELETED_PHOTOS=[];else{S.msg='Lỗi đồng bộ Sheet: '+(res&&res.error||'');render()}})
-      .catch(function(){S.msg='Đã lưu tạm trong máy, chưa đồng bộ được lên Sheet.';render()});
+  function save(label){
+    // Mỗi lần ghi có một mã riêng, không gửi nhiều snapshot song song.
+    if(PENDING_SAVE||SAVE_BUSY)return;
+    PENDING_SAVE={id:makeSaveId(),baseRevision:SERVER_REVISION,db:JSON.parse(JSON.stringify(DB)),deletedPhotos:PENDING_DELETED_PHOTOS.slice(),label:label||'Cập nhật hồ sơ',createdAt:Date.now()};
+    keepPendingSave();
+    S.msg='';
+    sendPendingSave();
+  }
+
+  function sendPendingSave(){
+    if(!PENDING_SAVE||SAVE_BUSY||!S.authed)return;
+    var task=PENDING_SAVE;
+    if(!API_URL||typeof task.baseRevision!=='string'){
+      SAVE_FEEDBACK={kind:'failed',message:'Chưa kết nối đúng phiên bản Code.gs. Không gửi dữ liệu. Hãy kiểm tra bản triển khai.'};render();return;
+    }
+    SAVE_BUSY=true;SAVE_FEEDBACK={kind:'saving',message:task.label+' — vui lòng chờ máy chủ xác nhận.'};
+    // Hủy quyền cập nhật của yêu cầu đọc cũ nếu đang phục hồi lần lưu sau F5.
+    ++LOAD_ID;DATA_LOADING=false;
+    var timer,controller=typeof AbortController==='function'?new AbortController():null;
+    var payload={action:'saveAll',pin:ADMIN_PIN,db:task.db,deletedPhotos:task.deletedPhotos,saveId:task.id,baseRevision:task.baseRevision};
+    var options={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)};
+    if(controller)options.signal=controller.signal;
+    var timeout=new Promise(function(_,reject){timer=setTimeout(function(){if(controller)controller.abort();reject(new Error('Quá thời gian chờ phản hồi của máy chủ.'))},SAVE_TIMEOUT)});
+    Promise.race([fetch(API_URL,options).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}),timeout])
+      .then(function(res){
+        if(!res||res.ok!==true||res.committed!==true||res.saveId!==task.id||typeof res.saveRevision!=='string'||!res.savedAt){
+          var conflict=!!(res&&res.conflict);
+          SAVE_FEEDBACK={kind:'failed',conflict:conflict,message:(res&&res.error)||'Máy chủ chưa trả xác nhận hợp lệ cho lần lưu này.'};
+          if(conflict)SAVE_FEEDBACK.message+=' Dữ liệu Sheet đã thay đổi; không tự ghi đè. Hãy đối chiếu và lưu bản sao dữ liệu chờ.';
+          else SAVE_FEEDBACK.message+=' Có thể một phần dữ liệu đã được ghi; hãy kiểm tra/lưu lại bằng nút bên dưới.';
+          return;
+        }
+        DB=task.db;SERVER_REVISION=res.saveRevision;SERVER_PHASE='committed';
+        DATA_READY=true;CACHE_MODE='';LOAD_ERROR='';
+        clearPendingSave();
+        cachePublic(DB);applyLogos();
+        var when=new Date(res.savedAt);
+        SAVE_FEEDBACK={kind:'success',message:task.label+' — '+(isNaN(when.getTime())?res.savedAt:when.toLocaleString('vi-VN'))+'. Máy chủ đã xác nhận ghi xong.'};
+      }).catch(function(e){
+        SAVE_FEEDBACK={kind:'failed',message:'Mất kết nối hoặc không nhận được phản hồi ('+s(e&&e.message||'lỗi kết nối')+'). Chưa biết Google Sheets đã ghi hay chưa. Hãy kiểm tra/lưu lại cùng lần lưu này.'};
+      }).finally(function(){
+        clearTimeout(timer);SAVE_BUSY=false;
+        if(S.mode==='admin')render();
+      });
   }
 
   function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -436,12 +530,14 @@ table.tbl td.top-cell{vertical-align:top}
       if(!res||!res.ok||!Array.isArray(res.records)||!Array.isArray(res.positions)||
          !(Array.isArray(res.peopleCot)||Array.isArray(res.people))||!Array.isArray(res.peopleHinh)||!Array.isArray(res.rutCot))throw new Error((res&&res.error)||'Dữ liệu tải không đầy đủ');
       DB={peopleCot:res.peopleCot||res.people||[],peopleHinh:res.peopleHinh||[],positions:res.positions,records:res.records,rutCot:res.rutCot||[],logoUrl:LOGO_URL||res.logoUrl||DB.logoUrl||''};
+      SERVER_REVISION=typeof res.saveRevision==='string'?res.saveRevision:null;
+      SERVER_PHASE=s(res.savePhase||'');
       if(res.statsToday!=null&&!isNaN(parseInt(res.statsToday,10)))STATS_TODAY=parseInt(res.statsToday,10);
       DATA_READY=true;DATA_LOADING=false;CACHE_MODE='';LOAD_ERROR='';applyLogos();
       refreshCloudView();
       var countEl=document.getElementById('visitCountVal');if(countEl&&STATS_TODAY!=null)countEl.textContent=STATS_TODAY;
       var snapshot=DB;
-      var writeCache=function(){if(requestId===LOAD_ID&&DB===snapshot)cachePublic(snapshot)};
+      var writeCache=function(){if(requestId===LOAD_ID&&DB===snapshot&&SERVER_PHASE!=='pending')cachePublic(snapshot)};
       if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(writeCache,{timeout:1500});
       else setTimeout(writeCache,0);
       trackDailyStats();
@@ -724,6 +820,8 @@ table.tbl td.top-cell{vertical-align:top}
       S.dlg={kind:'pin',html:function(){return '<div class="ov"><form class="dlg" id="pinf" style="max-width:420px"><div class="dlg-hd"><h2>Đăng nhập quản trị</h2></div><label class="lab">Mã quản trị<input type="password" id="focus-first" autocomplete="off"></label><div class="err" id="pinerr"></div><div class="foot"><button type="button" class="btn" data-act="cancelpin">Hủy</button><button class="btn primary" type="submit">Vào quản trị</button></div></form></div>'}};
       return '<div class="empty">Vui lòng đăng nhập quản trị.</div>';
     }
+    if(PENDING_SAVE)return '<div class="empty">Vui lòng xử lý lần lưu đang chờ trước khi tiếp tục nhập, sửa, xóa hoặc in hồ sơ.</div>';
+    if(DATA_READY&&SERVER_REVISION===null)return '<div class="empty">Chưa nhận được mã xác nhận từ Code.gs. Hãy cập nhật Code.gs và tải lại Sheet trước khi quản trị.</div>';
     if(!DATA_READY||DATA_LOADING){
       return '<div class="empty">'+(DATA_LOADING?'Đang tải đầy đủ dữ liệu quản trị. Vui lòng chờ...':'Chưa tải đủ dữ liệu quản trị. Bấm Tải lại Sheet để tiếp tục.')+'</div>';
     }
@@ -1493,27 +1591,31 @@ table.tbl td.top-cell{vertical-align:top}
     f.dataset.posBlocked='1';return null;
   }
 
-  function resizePhoto(file,cb){
+  function resizePhoto(file,cb,onError){
     var fr=new FileReader();
+    fr.onerror=onError;fr.onabort=onError;
     fr.onload=function(){
-      var im=new Image();
+      var im=new Image();im.onerror=onError;
       im.onload=function(){
+        try{
         var w=360,h=Math.round(im.height*w/im.width);
         if(h>480){h=480;w=Math.round(im.width*h/im.height)}
         var cv=document.createElement('canvas');cv.width=w;cv.height=h;
         cv.getContext('2d').drawImage(im,0,0,w,h);
         cb(cv.toDataURL('image/jpeg',0.82));
+        }catch(e){if(onError)onError(e)}
       };
       im.src=fr.result;
     };
-    fr.readAsDataURL(file);
+    try{fr.readAsDataURL(file)}catch(e){if(onError)onError(e)}
   }
 
   function render(){
     renderHeader();
     var notice=cloudNotice();
     var h='<div class="note" id="cloudNotice"'+(notice?'':' hidden')+'>'+esc(notice)+'</div>';
-    if(S.msg)h+='<div class="note">'+esc(S.msg)+'</div>';
+    h+=saveNotice();
+    if(S.msg&&!PENDING_SAVE)h+='<div class="note">'+esc(S.msg)+'</div>';
     if(S.qrView && S.mode==='devotee'){
       h+=qrReadOnlyView(S.qrView);
     }else{
@@ -1560,6 +1662,14 @@ table.tbl td.top-cell{vertical-align:top}
   }
   function submitEntryByButton(f){
     if(!isEntryForm(f))return;
+    if(f.id==='recf'&&S.dlg&&S.dlg.photoPending){
+      var err=document.getElementById('ferr');if(err)err.textContent='Đang xử lý ảnh, vui lòng chờ ảnh tải xong rồi bấm Lưu.';
+      return;
+    }
+    if(f.id==='recf'&&S.dlg&&S.dlg.photoError){
+      var err=document.getElementById('ferr');if(err)err.textContent='Chưa đọc được ảnh đã chọn. Vui lòng chọn lại ảnh trước khi lưu.';
+      return;
+    }
     explicitSaveForm=f;
     try{
       // requestSubmit vẫn thực hiện kiểm tra min/max/required trước khi gọi sự kiện submit.
@@ -1573,6 +1683,10 @@ table.tbl td.top-cell{vertical-align:top}
   document.getElementById('hdrCtrl').addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act;
+    if(PENDING_SAVE&&S.authed&&S.mode==='admin'&&['mode','sync','logout'].indexOf(a)!==-1){
+      if(!SAVE_BUSY)window.alert('Còn dữ liệu chưa được xác nhận. Hãy xử lý bản chờ trước khi rời quản trị.');
+      return;
+    }
     if(a==='mode'){S.qrView=null;S.mode=b.dataset.v;S.dlg=null;S.statCtx=null;S.msg='';render()}
     else if(a==='sync'){loadCloud()}
     else if(a==='logout'){S.authed=false;ADMIN_PIN='';S.mode='devotee';S.dlg=null;render()}
@@ -1616,25 +1730,44 @@ table.tbl td.top-cell{vertical-align:top}
     else if(t.classList.contains('rowchk')){S.selectedIds[t.dataset.id]=t.checked}
     else if(t.id==='chkAll'){document.querySelectorAll('.rowchk').forEach(function(c){c.checked=t.checked;S.selectedIds[c.dataset.id]=t.checked})}
     else if(t.id==='photo'&&t.files[0]){
-      var f=document.getElementById('recf'),code=(f&&f.dataset.id)||'1',recType=(f&&f.dataset.type)||'cot',prev=document.getElementById('pprev');
+      var f=document.getElementById('recf'),code=(f&&f.dataset.id)||'1',recType=(f&&f.dataset.type)||'cot',prev=document.getElementById('pprev'),photoDlg=S.dlg;
+      if(!photoDlg||photoDlg.photoPending)return;
+      photoDlg.photoPending=true;photoDlg.photoError=false;t.disabled=true;
       if(prev)prev.innerHTML='<div class="hint">Đang tải ảnh lên Drive...</div>';
+      function finishPhoto(url){
+        photoDlg.photo=url;photoDlg.photoPending=false;t.disabled=false;
+        if(S.dlg===photoDlg&&prev)prev.innerHTML='<div class="ph"><img src="'+esc(url)+'" alt=""></div>';
+      }
+      function photoReadError(){
+        photoDlg.photoPending=false;photoDlg.photoError=true;t.disabled=false;t.value='';
+        if(S.dlg===photoDlg&&prev)prev.textContent='Không đọc được ảnh. Vui lòng chọn lại.';
+      }
       resizePhoto(t.files[0],function(b64){
         fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'uploadPhoto',pin:ADMIN_PIN,type:recType,recordId:code,data:b64})})
           .then(function(r){return r.json()})
-          .then(function(res){var url=(res&&res.ok&&res.url)?res.url:b64;if(S.dlg)S.dlg.photo=url;if(prev)prev.innerHTML='<div class="ph"><img src="'+esc(url)+'" alt=""></div>'})
-          .catch(function(){if(S.dlg)S.dlg.photo=b64;if(prev)prev.innerHTML='<div class="ph"><img src="'+esc(b64)+'" alt=""></div>'});
-      });
+          .then(function(res){finishPhoto((res&&res.ok&&res.url)?res.url:b64)})
+          .catch(function(){finishPhoto(b64)});
+      },photoReadError);
     }
   });
 
   function confirmDelete(message){
     // Hủy hoặc đóng hộp thoại tuyệt đối không được thay đổi dữ liệu hay gọi save().
-    return S.mode==='admin'&&S.authed&&DATA_READY&&!DATA_LOADING&&window.confirm(message);
+    return S.mode==='admin'&&S.authed&&DATA_READY&&!DATA_LOADING&&!PENDING_SAVE&&SERVER_REVISION!==null&&window.confirm(message);
   }
 
   app.addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act,id=b.dataset.id,type=b.dataset.type;
+    if(S.mode==='admin'&&S.authed&&PENDING_SAVE){
+      if(a==='retry-save'&&!SAVE_BUSY&&!(SAVE_FEEDBACK&&SAVE_FEEDBACK.conflict)){sendPendingSave();render();return}
+      if(a==='backup-pending'&&!SAVE_BUSY){pendingBackup();return}
+      if(a==='discard-pending'&&!SAVE_BUSY){
+        if(!window.confirm('Chỉ bỏ bản chờ trên máy, không hoàn tác dữ liệu có thể đã ghi trên Google Sheets. Bạn đã kiểm tra hoặc sao lưu bản chờ chưa?'))return;
+        clearPendingSave();SAVE_FEEDBACK=null;DATA_READY=false;DB=emptyDB();loadCloud();return;
+      }
+      return;
+    }
     if(a==='save-entry'){submitEntryByButton(b.form);return}
     if(a==='rut-newline'){
       var rf=b.form,ta=rf&&rf.id==='rutf'&&rf.elements[b.dataset.field];
@@ -1671,7 +1804,7 @@ table.tbl td.top-cell{vertical-align:top}
       DB.records.forEach(function(r){if(r.type===type&&String(r.mid)===String(id))r.mid='';});
       setPeopleOf(type,peopleOf(type).filter(function(x){return String(x.id)!==String(id)}));
       if(S.statCtx&&String(S.statCtx.id)===String(id)&&S.statCtx.type===type)S.statCtx=null;
-      save();S.msg='Đã xóa người thân ID '+id+'.';render();
+      save('Xóa người thân ID '+id);render();
     }
     else if(a==='openstat'){S.statCtx={id:id,type:type};S.selectedIds={};render()}
     else if(a==='closestat'){S.statCtx=null;S.selectedIds={};render()}
@@ -1694,8 +1827,7 @@ table.tbl td.top-cell{vertical-align:top}
       var removedPerson=cleanupOrphanPerson(mid,type);
       S.selectedIds={};
       if(removedPerson)S.statCtx=null;
-      save();
-      S.msg='Đã xóa '+selected.length+' hồ sơ'+(removedPerson?' và xóa luôn người thân do không còn hồ sơ quản lý.':'.');
+      save('Xóa '+selected.length+' hồ sơ'+(removedPerson?' và người thân không còn hồ sơ quản lý':''));
       render();
     }
     else if(a==='del'){
@@ -1710,7 +1842,7 @@ table.tbl td.top-cell{vertical-align:top}
       DB.records=DB.records.filter(function(x){return !(x.type===type&&String(x.id)===String(id))});
       if(oldP&&!recAt(target.pid,type))setPositionStatus(oldP,type,'free');
       // Xóa riêng một hồ sơ vẫn giữ người thân như hành vi trước đây.
-      save();S.msg='Đã xóa hồ sơ.';render();
+      save('Xóa hồ sơ ID '+id+' ('+TYPES[type].label+')');render();
     }
     else if(a==='pickperson'&&S.dlg){var mp=person(id,type);if(!mp)return;S.dlg.personId=mp.id;S.dlg.isNewPerson=false;var f=document.getElementById('recf');if(f)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f.elements['p_'+k])f.elements['p_'+k].value=mp[k]||''});document.getElementById('pModeBadge').textContent='Đang chọn · ID '+mp.id}
     else if(a==='newperson_in_form'&&S.dlg){var currentForm=document.getElementById('recf');var hasPersonData=!S.dlg.isNewPerson||['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].some(function(k){return currentForm&&currentForm.elements['p_'+k]&&s(currentForm.elements['p_'+k].value)});if(hasPersonData&&!window.confirm('Bạn muốn xóa thông tin người thân đang nhập trên biểu mẫu để tạo mới?\nDữ liệu đã lưu không bị xóa.'))return;var freeId=nextReusablePersonId(peopleOf(type));S.dlg.personId=freeId;S.dlg.isNewPerson=true;var f2=document.getElementById('recf');if(f2)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f2.elements['p_'+k])f2.elements['p_'+k].value=''});document.getElementById('pModeBadge').textContent='Tạo mới · ID '+freeId}
@@ -1740,7 +1872,7 @@ table.tbl td.top-cell{vertical-align:top}
       var targetRut=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];
       if(!targetRut||!confirmDelete('Bạn có chắc muốn xóa phiếu rút #'+id+' của '+targetRut.name+'?\nThao tác này không thể hoàn tác trực tiếp trên website.'))return;
       DB.rutCot=DB.rutCot.filter(function(x){return String(x.id)!==String(id)});
-      save();S.msg='Đã xóa phiếu rút.';render();
+      save('Xóa phiếu rút #'+id);render();
     }
   });
 
@@ -1778,7 +1910,7 @@ table.tbl td.top-cell{vertical-align:top}
         .catch(function(){pinErr.textContent='Không kết nối được máy chủ xác thực.'});
       return;
     }
-    if(S.mode==='admin'&&(!DATA_READY||DATA_LOADING)){
+    if(S.mode==='admin'&&(PENDING_SAVE||SERVER_REVISION===null||!DATA_READY||DATA_LOADING)){
       if(err)err.textContent='Đang tải dữ liệu đầy đủ. Vui lòng chờ rồi thử lại.';
       return;
     }
@@ -1788,14 +1920,14 @@ table.tbl td.top-cell{vertical-align:top}
       var pObj={id:pidP,name:pName,pd:s(fd.get('pd')),dob:s(fd.get('dob')),cccd:s(fd.get('cccd')),cccdDate:s(fd.get('cccdDate')),cccdPlace:s(fd.get('cccdPlace')),addr:s(fd.get('addr')),phone:s(fd.get('phone'))};
       var arr=peopleOf(pty);
       if(isNewP)arr.push(pObj);else arr=arr.map(function(x){return String(x.id)===String(pidP)?pObj:x});
-      setPeopleOf(pty,arr);save();S.dlg=null;render();return;
+      setPeopleOf(pty,arr);save((isNewP?'Thêm':'Sửa')+' người thân ID '+pidP);S.dlg=null;render();return;
     }
     if(f.id==='rutf'){
       var rid=f.dataset.id,isNewR=f.dataset.new==='1',rn=s(fd.get('name'));
       if(!rn){err.textContent='Nhập họ và tên người rút.';return}
       var rObj={id:rid,name:rn,dob:s(fd.get('dob')),cccd:s(fd.get('cccd')),cccdDate:s(fd.get('cccdDate')),cccdPlace:s(fd.get('cccdPlace')),addr:s(fd.get('addr')),phone:s(fd.get('phone')),items:s(fd.get('items')),lau:s(fd.get('lau')),day:s(fd.get('day')),ngayRut:s(fd.get('ngayRut')),reason:s(fd.get('reason'))};
       if(isNewR)DB.rutCot.push(rObj);else DB.rutCot=DB.rutCot.map(function(x){return String(x.id)===String(rid)?rObj:x});
-      save();S.dlg=null;S.msg='Đã lưu phiếu rút cốt.';render();return;
+      save((isNewR?'Thêm':'Sửa')+' phiếu rút #'+rid);S.dlg=null;render();return;
     }
     if(f.id==='singleposf'){
       var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),parsed=parseLoSo(fd.get('lo'));
@@ -1805,7 +1937,7 @@ table.tbl td.top-cell{vertical-align:top}
       var item={id:nextNumericId(DB.positions),type:ty,d:oVal,o:oVal,statusText:'Trống'};
       item.slotNum=parseSlotNum(item);
       if(ty==='hinh')item.tu=zone;else item.lau=zone;
-      DB.positions.push(item);save();S.dlg=null;S.msg='Đã thêm vị trí '+zone+' - '+oVal+'.';render();return;
+      DB.positions.push(item);save('Thêm vị trí '+zone+' - '+oVal);S.dlg=null;render();return;
     }
     if(f.id==='bulkf'){
       var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),d=s(fd.get('d')).toUpperCase(),o1=parseInt(fd.get('o1'),10),o2=parseInt(fd.get('o2'),10);
@@ -1814,7 +1946,7 @@ table.tbl td.top-cell{vertical-align:top}
         var code=d+i; // Mã đầy đủ (A1, A2...) được lưu ngay trong cột Dãy.
         if(!findPosByCode(ty,zone,code)){var item={id:nextNumericId(DB.positions),type:ty,d:code,o:code,slotNum:parseSlotNum({d:code}),statusText:'Trống'};if(ty==='hinh')item.tu=zone;else item.lau=zone;DB.positions.push(item)}
       }
-      save();S.dlg=null;render();return;
+      save('Thêm hàng loạt vị trí '+zone+' - '+d);S.dlg=null;render();return;
     }
     if(f.id==='recf'){
       var D=S.dlg,ty2=f.dataset.type,rid2=f.dataset.id,st=fd.get('status');
@@ -1903,10 +2035,14 @@ table.tbl td.top-cell{vertical-align:top}
       if(D.isNew)DB.records.push(nr);
       else if(JSON.stringify(nr)!==JSON.stringify(oldRec))DB.records=DB.records.map(function(x){return x.type===ty2&&String(x.id)===String(rid2)?nr:x});
       // Giữ nguyên giao thức saveAll của Google Apps Script hiện tại.
-      save();S.dlg=null;render();
+      save((D.isNew?'Thêm':'Sửa')+' hồ sơ '+TYPES[ty2].label+' ID '+rid2);S.dlg=null;render();
     }
   });
 
+  window.addEventListener('beforeunload',function(e){
+    if(PENDING_SAVE){e.preventDefault();e.returnValue='';}
+  });
+  restorePendingSave();
   checkUrlParams();
   loadCloud();
 })();
