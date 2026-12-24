@@ -294,7 +294,7 @@ table.tbl td.top-cell{vertical-align:top}
     q:'',qDraft:'',filt:'all',aq:'',
     posStatus:'all', posQ:'',
     pages:{devotee:1,cot:1,hinh:1,peopleCot:1,peopleHinh:1,posCot:1,posHinh:1,rut:1},
-    dlg:null,arm:null,armRut:null,armPerson:null,msg:'',
+    dlg:null,msg:'',
     statCtx:null,selectedIds:{},
     qrView:null
   };
@@ -460,7 +460,7 @@ table.tbl td.top-cell{vertical-align:top}
   function recName(r){return r.name||(r.status==='datcho'?'Chỗ đã đặt':'(chưa có tên)')}
   function nextNumericId(list){var max=0;list.forEach(function(item){var n=parseInt(item.id,10);if(!isNaN(n)&&n>max)max=n});return String(max+1)}
   function nextReusablePersonId(people){var used={};people.forEach(function(p){var n=parseInt(p.id,10);if(!isNaN(n)&&n>=1)used[n]=true});var i=1;while(used[i])i++;return String(i)}
-  function parseSlotNum(p){if(p.slotNum)return parseInt(p.slotNum,10)||1;var m=String(p.o||'').match(/(\d+)$/);return m?parseInt(m[1],10):1}
+  function parseSlotNum(p){var m=s(p.d||p.o).match(/(\d+)[A-Za-z]*$/);return m?parseInt(m[1],10):1}
 
   // Lấy đúng ký hiệu Dãy trên tháp cốt/hình (giữ nguyên cả chữ & số, không gắn ID vị trí)
   function dayText(p){
@@ -492,31 +492,19 @@ table.tbl td.top-cell{vertical-align:top}
       if(p.type!==type)return false;
       var pz=normZoneVal(isHinh?(p.tu||'A'):(p.lau||'1'),isHinh);
       if(zn && pz!==zn)return false;
-      var pd=norm(dayText(p)).replace(/\s+/g,'');
-      var po=norm(p.o||'').replace(/\s+/g,'');
+      var pd=normLoVal(p.d||dayText(p));
       if(!loN)return false;
-      return pd===loN || po===loN;
+      return pd===loN;
     });
   }
-  function findPosByCoord(type,zone,d,slotNum){
-    zone=s(zone).toUpperCase();d=s(d).toUpperCase();slotNum=parseInt(slotNum,10);
-    return DB.positions.filter(function(p){
-      if(p.type!==type)return false;
-      var pz=s(type==='hinh'?(p.tu||'A'):(p.lau||'1')).toUpperCase();
-      return pz===zone&&s(p.d).toUpperCase()===d&&parseSlotNum(p)===slotNum;
-    })[0]||null;
+  function findPosByCode(type,zone,code){
+    return findMatchingPositions(type,zone,code)[0]||null;
   }
   // Kiểm tra bằng ID vị trí gốc; không coi hồ sơ đang sửa là người chiếm chỗ khác.
   function getPosState(type,zone,loRaw,ownRid,preferredPid){
     var matches=findMatchingPositions(type,zone,loRaw);
     var preferred=matches.filter(function(p){return preferredPid && String(p.id)===String(preferredPid)})[0];
     if(preferred) matches=[preferred];
-    else if(matches.length>1){
-      // Nếu nhập đúng mã ô (o), ưu tiên ô đó thay vì cả dãy.
-      var code=normLoVal(loRaw);
-      var exact=matches.filter(function(p){return norm(p.o||'').replace(/\s+/g,'')===code});
-      if(exact.length===1)matches=exact;
-    }
     var pObj=matches[0]||null;
     if(matches.length>1)return {exists:true,pos:null,rec:null,state:'ambiguous',label:'Có nhiều vị trí cùng mã'};
     if(pObj){
@@ -770,7 +758,7 @@ table.tbl td.top-cell{vertical-align:top}
           +'<div class="side"><span class="badge b-'+r.status+'">'+esc(r.status==='datcho'?'Đặt chỗ':TYPES[type].have)+'</span><span class="acts">'
           +'<button type="button" class="btn small" data-act="edit" data-type="'+type+'" data-id="'+r.id+'">Sửa</button>'
           +'<button type="button" class="btn small ok" data-act="printone" data-type="'+type+'" data-id="'+r.id+'">In giấy</button>'
-          +'<button type="button" class="btn small danger" data-act="del" data-type="'+type+'" data-id="'+r.id+'">'+(S.arm===(type+':'+r.id)?'Bấm lần nữa':'Xóa')+'</button>'
+          +'<button type="button" class="btn small danger" data-act="del" data-type="'+type+'" data-id="'+r.id+'">'+'Xóa'+'</button>'
           +'</span></div></article>';
       });
       h+='</div>'+pagerHTML(type,pg);
@@ -793,7 +781,7 @@ table.tbl td.top-cell{vertical-align:top}
         +'<div class="meta"><span>SĐT: '+esc(p.phone||'—')+'</span><span>CCCD: '+esc(p.cccd||'—')+'</span><span>Địa chỉ: '+esc(p.addr||'—')+'</span></div></div>'
         +'<div class="acts"><button type="button" class="btn small ok" data-act="openstat" data-type="'+ty+'" data-id="'+p.id+'">Thống kê &amp; In</button>'
         +'<button type="button" class="btn small" data-act="editperson" data-type="'+ty+'" data-id="'+p.id+'">Sửa</button> '
-        +'<button type="button" class="btn small danger" data-act="delperson" data-type="'+ty+'" data-id="'+p.id+'">'+(S.armPerson===(ty+':'+p.id)?'Xác nhận':'Xóa')+'</button></div></div></article>';
+        +'<button type="button" class="btn small danger" data-act="delperson" data-type="'+ty+'" data-id="'+p.id+'">'+'Xóa'+'</button></div></div></article>';
     });
     return h+'</div>'+pagerHTML(pKey,pg);
   }
@@ -873,7 +861,7 @@ table.tbl td.top-cell{vertical-align:top}
         +'<td data-label="Tên">'+(r?'<strong>'+esc(recName(r))+'</strong>':'<span style="color:var(--muted)">—</span>')+'</td>'
         +'<td class="col-act"><div class="acts">'
         +'<button type="button" class="btn small gold" data-act="poscell" data-type="'+type+'" data-id="'+p.id+'">Cập Nhật</button>'
-        +(r?'<button type="button" class="btn small danger" data-act="del" data-type="'+type+'" data-id="'+r.id+'">'+(S.arm===(type+':'+r.id)?'Xác nhận':'Xóa')+'</button>'
+        +(r?'<button type="button" class="btn small danger" data-act="del" data-type="'+type+'" data-id="'+r.id+'">'+'Xóa'+'</button>'
             +'<button type="button" class="btn small ok" data-act="printone" data-type="'+type+'" data-id="'+r.id+'">In giấy</button>':'')
         +'</div></td></tr>';
     });
@@ -904,7 +892,7 @@ table.tbl td.top-cell{vertical-align:top}
         +'<td class="col-act"><div class="acts">'
         +'<button type="button" class="btn small zalo" data-act="viewrut" data-id="'+r.id+'">Chi tiết</button>'
         +'<button type="button" class="btn small gold" data-act="editrut" data-id="'+r.id+'">Cập nhật</button>'
-        +'<button type="button" class="btn small danger" data-act="delrut" data-id="'+r.id+'">'+(S.armRut===r.id?'Xác nhận':'Xóa')+'</button></div></td>'
+        +'<button type="button" class="btn small danger" data-act="delrut" data-id="'+r.id+'">'+'Xóa'+'</button></div></td>'
         +'</tr>';
     });
     return h+'</tbody></table></div>'+pagerHTML('rut',pg);
@@ -1461,7 +1449,7 @@ table.tbl td.top-cell{vertical-align:top}
 
   function singlePosDialog(type){
     var isHinh=(type==='hinh');
-    return{kind:'singlepos',html:function(){return '<div class="ov"><form class="dlg" id="singleposf" data-type="'+type+'" style="max-width:440px"><div class="dlg-hd"><h2>+ Thêm Vị Trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label>Lô số / Dãy<input type="text" name="lo" placeholder="vd: A7 hoặc O80"></label><label>Số ô (nếu tách)<input type="number" name="slot" min="1" value="1"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn ok">Lưu vị trí</button></div></form></div>'}}
+    return{kind:'singlepos',html:function(){return '<div class="ov"><form class="dlg" id="singleposf" data-type="'+type+'" style="max-width:440px"><div class="dlg-hd"><h2>+ Thêm Vị Trí '+TYPES[type].label+'</h2><button type="button" class="btn small" data-act="closedlg">✕</button></div><div class="f"><label class="full">'+(isHinh?'Tủ':'Lầu')+'<input type="text" name="zone" id="focus-first" value="'+(isHinh?'A':'1')+'"></label><label>Lô số / Dãy<input type="text" name="lo" placeholder="vd: A7 hoặc O80"></label></div><div class="err" id="ferr"></div><div class="foot"><button type="button" class="btn" data-act="closedlg">Hủy</button><button type="button" data-act="save-entry" class="btn ok">Lưu vị trí</button></div></form></div>'}}
   }
 
   function bulkDialog(type){
@@ -1639,6 +1627,11 @@ table.tbl td.top-cell{vertical-align:top}
     }
   });
 
+  function confirmDelete(message){
+    // Hủy hoặc đóng hộp thoại tuyệt đối không được thay đổi dữ liệu hay gọi save().
+    return S.mode==='admin'&&S.authed&&DATA_READY&&!DATA_LOADING&&window.confirm(message);
+  }
+
   app.addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act,id=b.dataset.id,type=b.dataset.type;
@@ -1653,7 +1646,7 @@ table.tbl td.top-cell{vertical-align:top}
     }
     if(a==='exitqr'){S.qrView=null;try{window.history.replaceState({},'',window.location.pathname)}catch(err){}render()}
     else if(a==='filt'){S.filt=b.dataset.v;S.pages.devotee=1;render()}
-    else if(a==='tab'){S.tab=b.dataset.v;S.aq='';S.arm=null;S.armRut=null;S.statCtx=null;render()}
+    else if(a==='tab'){S.tab=b.dataset.v;S.aq='';S.statCtx=null;render()}
     else if(a==='page'){S.pages[b.dataset.key]=parseInt(b.dataset.v,10)||1;render();window.scrollTo({top:0,behavior:'smooth'})}
     else if(a==='cancelpin'){S.mode='devotee';S.dlg=null;render()}
     else if(a==='closedlg'){S.dlg=null;render()}
@@ -1669,13 +1662,16 @@ table.tbl td.top-cell{vertical-align:top}
     else if(a==='jump_person'){S.tab=(type==='hinh'?'peopleHinh':'peopleCot');S.statCtx={id:id,type:type};S.selectedIds={};S.aq='';render()}
     else if(a==='editperson'){var ep=person(id,type);if(ep){S.dlg=personDialog(ep,type,false);render()}}
     else if(a==='delperson'){
-      var pk=(type||'cot')+':'+id;
-      if(S.armPerson===pk){
-        DB.records.forEach(function(r){if(r.type===type&&String(r.mid)===String(id))r.mid='';});
-        setPeopleOf(type,peopleOf(type).filter(function(x){return String(x.id)!==String(id)}));
-        if(S.statCtx&&String(S.statCtx.id)===String(id)&&S.statCtx.type===type)S.statCtx=null;
-        S.armPerson=null;save();S.msg='Đã xóa người thân ID '+id+'.';render();
-      }else{S.armPerson=pk;render()}
+      var targetPerson=person(id,type);
+      if(!targetPerson)return;
+      var linkedCount=recsOfPerson(id,type).length;
+      if(!confirmDelete('Bạn có chắc muốn xóa người thân '+targetPerson.name+' (ID '+id+')?'+
+        (linkedCount?'\n'+linkedCount+' hồ sơ Cốt/Hình liên kết sẽ bị bỏ liên kết người thân, nhưng không bị xóa.':'')+
+        '\nThao tác này sẽ xóa thông tin người thân khỏi dữ liệu.'))return;
+      DB.records.forEach(function(r){if(r.type===type&&String(r.mid)===String(id))r.mid='';});
+      setPeopleOf(type,peopleOf(type).filter(function(x){return String(x.id)!==String(id)}));
+      if(S.statCtx&&String(S.statCtx.id)===String(id)&&S.statCtx.type===type)S.statCtx=null;
+      save();S.msg='Đã xóa người thân ID '+id+'.';render();
     }
     else if(a==='openstat'){S.statCtx={id:id,type:type};S.selectedIds={};render()}
     else if(a==='closestat'){S.statCtx=null;S.selectedIds={};render()}
@@ -1683,35 +1679,41 @@ table.tbl td.top-cell{vertical-align:top}
     else if(a==='printselected'){var ids=Object.keys(S.selectedIds).filter(function(k){return S.selectedIds[k]});printDocs(type,b.dataset.mid,ids)}
     else if(a==='delselected'){
       var mid=b.dataset.mid,ids=Object.keys(S.selectedIds).filter(function(k){return S.selectedIds[k]});
-      if(!ids.length){S.msg='Chưa tích chọn hồ sơ nào.';render();return}
-      DB.records.forEach(function(r){if(r.type===type&&ids.indexOf(String(r.id))>-1&&r.photo)PENDING_DELETED_PHOTOS.push({id:r.id,type:r.type,photo:r.photo})});
-      DB.records=DB.records.filter(function(r){return !(r.type===type&&ids.indexOf(String(r.id))>-1)});
+      // Chỉ xóa hồ sơ đang thuộc đúng người thân và đúng loại đã chọn.
+      var selected=recsOfPerson(mid,type).filter(function(r){return ids.indexOf(String(r.id))>-1});
+      if(!selected.length){S.msg='Chưa tích chọn hồ sơ nào.';render();return}
+      var willRemovePerson=selected.length===recsOfPerson(mid,type).length;
+      if(!confirmDelete('Bạn có chắc muốn xóa '+selected.length+' hồ sơ '+TYPES[type].label+' đã chọn?'+
+        '\nẢnh của hồ sơ cũng sẽ được chuyển vào thùng rác Drive (nếu có).'+
+        (willRemovePerson?'\nNgười thân này cũng sẽ bị xóa vì không còn hồ sơ quản lý.':'')+
+        '\nHãy kiểm tra kỹ trước khi xác nhận.'))return;
+      selected.forEach(function(r){if(r.photo)PENDING_DELETED_PHOTOS.push({id:r.id,type:r.type,photo:r.photo})});
+      var deleteIds=selected.map(function(r){return String(r.id)});
+      DB.records=DB.records.filter(function(r){return !(r.type===type&&String(r.mid)===String(mid)&&deleteIds.indexOf(String(r.id))>-1)});
+      selected.forEach(function(r){var p=pos(r.pid,type);if(p&&!recAt(r.pid,type))setPositionStatus(p,type,'free')});
       var removedPerson=cleanupOrphanPerson(mid,type);
       S.selectedIds={};
       if(removedPerson)S.statCtx=null;
       save();
-      S.msg='Đã xóa '+ids.length+' hồ sơ'+(removedPerson?' và xóa luôn người thân do không còn hồ sơ quản lý.':'.');
+      S.msg='Đã xóa '+selected.length+' hồ sơ'+(removedPerson?' và xóa luôn người thân do không còn hồ sơ quản lý.':'.');
       render();
     }
     else if(a==='del'){
-      var ak=type+':'+id;
-      if(S.arm===ak){
-        var target=DB.records.filter(function(x){return x.type===type&&String(x.id)===String(id)})[0];
-        if(target){
-          if(target.photo)PENDING_DELETED_PHOTOS.push({id:target.id,type:target.type,photo:target.photo});
-          cleanupOrphanPerson(target.mid,type);
-          var oldP=pos(target.pid,type);
-          if(oldP){
-            var still=DB.records.some(function(r){return r.type===type&&String(r.pid)===String(target.pid)&&String(r.id)!==String(id)});
-            if(!still){oldP.statusText='Trống';oldP.status='free';}
-          }
-        }
-        DB.records=DB.records.filter(function(x){return !(x.type===type&&String(x.id)===String(id))});
-        S.arm=null;save();S.msg='Đã xóa hồ sơ.';render();
-      }else{S.arm=ak;render()}
+      var target=DB.records.filter(function(x){return x.type===type&&String(x.id)===String(id)})[0];
+      if(!target)return;
+      var oldP=pos(target.pid,type);
+      if(!confirmDelete('Bạn có chắc muốn xóa hồ sơ '+TYPES[type].label+': '+recName(target)+' (ID '+id+')?'+
+        '\nVị trí: '+posLabel(oldP)+
+        (target.photo?'\nẢnh hồ sơ cũng sẽ được chuyển vào thùng rác Drive.':'')+
+        '\nThao tác này không thể hoàn tác trực tiếp trên website.'))return;
+      if(target.photo)PENDING_DELETED_PHOTOS.push({id:target.id,type:target.type,photo:target.photo});
+      DB.records=DB.records.filter(function(x){return !(x.type===type&&String(x.id)===String(id))});
+      if(oldP&&!recAt(target.pid,type))setPositionStatus(oldP,type,'free');
+      // Xóa riêng một hồ sơ vẫn giữ người thân như hành vi trước đây.
+      save();S.msg='Đã xóa hồ sơ.';render();
     }
     else if(a==='pickperson'&&S.dlg){var mp=person(id,type);if(!mp)return;S.dlg.personId=mp.id;S.dlg.isNewPerson=false;var f=document.getElementById('recf');if(f)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f.elements['p_'+k])f.elements['p_'+k].value=mp[k]||''});document.getElementById('pModeBadge').textContent='Đang chọn · ID '+mp.id}
-    else if(a==='newperson_in_form'&&S.dlg){var freeId=nextReusablePersonId(peopleOf(type));S.dlg.personId=freeId;S.dlg.isNewPerson=true;var f2=document.getElementById('recf');if(f2)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f2.elements['p_'+k])f2.elements['p_'+k].value=''});document.getElementById('pModeBadge').textContent='Tạo mới · ID '+freeId}
+    else if(a==='newperson_in_form'&&S.dlg){var currentForm=document.getElementById('recf');var hasPersonData=!S.dlg.isNewPerson||['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].some(function(k){return currentForm&&currentForm.elements['p_'+k]&&s(currentForm.elements['p_'+k].value)});if(hasPersonData&&!window.confirm('Bạn muốn xóa thông tin người thân đang nhập trên biểu mẫu để tạo mới?\nDữ liệu đã lưu không bị xóa.'))return;var freeId=nextReusablePersonId(peopleOf(type));S.dlg.personId=freeId;S.dlg.isNewPerson=true;var f2=document.getElementById('recf');if(f2)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f2.elements['p_'+k])f2.elements['p_'+k].value=''});document.getElementById('pModeBadge').textContent='Tạo mới · ID '+freeId}
     else if(a==='newrut'){S.dlg=rutDialog({id:nextNumericId(DB.rutCot),name:'',dob:'',cccd:'',cccdDate:'',cccdPlace:'',addr:'',phone:'',items:'',lau:'',day:'',ngayRut:new Date().toLocaleDateString('vi-VN'),reason:''},true);render()}
     else if(a==='viewrut'){
       var vr=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];
@@ -1734,7 +1736,12 @@ table.tbl td.top-cell{vertical-align:top}
       }
     }
     else if(a==='editrut'){var rr=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];if(rr){S.dlg=rutDialog(rr,false);render()}}
-    else if(a==='delrut'){if(S.armRut===id){DB.rutCot=DB.rutCot.filter(function(x){return String(x.id)!==String(id)});S.armRut=null;save();render()}else{S.armRut=id;render()}}
+    else if(a==='delrut'){
+      var targetRut=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];
+      if(!targetRut||!confirmDelete('Bạn có chắc muốn xóa phiếu rút #'+id+' của '+targetRut.name+'?\nThao tác này không thể hoàn tác trực tiếp trên website.'))return;
+      DB.rutCot=DB.rutCot.filter(function(x){return String(x.id)!==String(id)});
+      save();S.msg='Đã xóa phiếu rút.';render();
+    }
   });
 
   app.addEventListener('keydown',function(e){
@@ -1791,18 +1798,22 @@ table.tbl td.top-cell{vertical-align:top}
       save();S.dlg=null;S.msg='Đã lưu phiếu rút cốt.';render();return;
     }
     if(f.id==='singleposf'){
-      var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),parsed=parseLoSo(fd.get('lo')),slot=parseInt(fd.get('slot'),10)||parsed.slot||1;
+      var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),parsed=parseLoSo(fd.get('lo'));
       if(!zone||!parsed.d){err.textContent='Nhập Lầu/Tủ và Lô số / Dãy.';return}
-      var oVal=parsed.o||(parsed.d+slot);
-      if(findPosByCoord(ty,zone,parsed.d,slot)){err.textContent='Vị trí này đã tồn tại.';return}
-      var item={id:nextNumericId(DB.positions),type:ty,d:parsed.d,o:oVal,slotNum:slot,statusText:'Trống'};
+      var oVal=parsed.d;
+      if(findPosByCode(ty,zone,oVal)){err.textContent='Vị trí này đã tồn tại.';return}
+      var item={id:nextNumericId(DB.positions),type:ty,d:oVal,o:oVal,statusText:'Trống'};
+      item.slotNum=parseSlotNum(item);
       if(ty==='hinh')item.tu=zone;else item.lau=zone;
       DB.positions.push(item);save();S.dlg=null;S.msg='Đã thêm vị trí '+zone+' - '+oVal+'.';render();return;
     }
     if(f.id==='bulkf'){
       var ty=f.dataset.type,zone=s(fd.get('zone')).toUpperCase(),d=s(fd.get('d')).toUpperCase(),o1=parseInt(fd.get('o1'),10),o2=parseInt(fd.get('o2'),10);
       if(!zone||!d||!(o1>=1)||!(o2>=o1)){err.textContent='Khoảng ô không hợp lệ.';return}
-      for(var i=o1;i<=o2;i++)if(!findPosByCoord(ty,zone,d,i)){var item={id:nextNumericId(DB.positions),type:ty,d:d,o:d+i,slotNum:i,statusText:'Trống'};if(ty==='hinh')item.tu=zone;else item.lau=zone;DB.positions.push(item)}
+      for(var i=o1;i<=o2;i++){
+        var code=d+i; // Mã đầy đủ (A1, A2...) được lưu ngay trong cột Dãy.
+        if(!findPosByCode(ty,zone,code)){var item={id:nextNumericId(DB.positions),type:ty,d:code,o:code,slotNum:parseSlotNum({d:code}),statusText:'Trống'};if(ty==='hinh')item.tu=zone;else item.lau=zone;DB.positions.push(item)}
+      }
       save();S.dlg=null;render();return;
     }
     if(f.id==='recf'){
@@ -1822,7 +1833,7 @@ table.tbl td.top-cell{vertical-align:top}
       var zone2=s(fd.get('zone')).toUpperCase(),lo2=s(fd.get('lo')).toUpperCase();
       var pObj=stSave.pos,createdNewPos=!pObj,oldPid=oldRec?oldRec.pid:'';
       if(createdNewPos){
-        pObj={id:nextNumericId(DB.positions),type:ty2,d:lo2,o:lo2,slotNum:1};
+        pObj={id:nextNumericId(DB.positions),type:ty2,d:lo2,o:lo2,slotNum:parseSlotNum({d:lo2})};
         if(ty2==='hinh')pObj.tu=zone2;else pObj.lau=zone2;
       }
       var samePos=oldRec&&String(oldPid)===String(pObj.id);
