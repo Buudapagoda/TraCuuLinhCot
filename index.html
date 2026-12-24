@@ -236,12 +236,27 @@ table.tbl td.top-cell{vertical-align:top}
   table.tbl td.col-act .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 }
 
-  .save-notice{border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin:10px 0;background:#f8fafc;color:#334155}
-  .save-notice.saving{border-color:#eab308;background:#fffbeb;color:#854d0e}
-  .save-notice.success{border-color:#86efac;background:#f0fdf4;color:#166534}
-  .save-notice.failed{border-color:#fca5a5;background:#fef2f2;color:#991b1b}
-  .save-notice strong{display:block;margin-bottom:4px}
-  .save-notice .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  /* Thông báo lưu độc lập, không che hoặc khóa khu quản trị. */
+  #saveNoticeHost{position:fixed;right:16px;bottom:16px;z-index:45;max-width:calc(100vw - 32px);pointer-events:none}
+  .save-notice{display:flex;align-items:center;gap:10px;max-width:340px;border:1px solid #475569;border-radius:12px;padding:10px 13px;background:#1c241f;color:#f4f4f4;box-shadow:0 5px 22px rgba(0,0,0,.35);font-size:13px;line-height:1.4}
+  .save-notice.saving{border-color:#b99748}
+  .save-notice.success{border-color:#4b9b6d}
+  .save-notice.failed{border-color:#bd7166;pointer-events:auto;display:block;max-height:65vh;overflow:auto}
+  .save-notice strong{font-size:13px;font-weight:650}
+  .save-notice .save-icon{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;font-size:15px;font-weight:700}
+  .save-notice.saving .save-icon{border:2px solid #635534;border-top-color:#f2d27a;animation:save-spin .8s linear infinite}
+  .save-notice.success .save-icon{background:#295d3f;color:#c6f6d7}
+  .save-notice.failed .save-icon{display:inline-grid;background:#71352f;color:#ffe1dc;margin-right:7px}
+  .save-notice details{margin-top:6px}
+  .save-notice summary{cursor:pointer;color:#f2d27a;font-size:12px}
+  .save-notice .save-detail{margin-top:8px;overflow-wrap:anywhere;color:#ddd}
+  .save-notice .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .save-notice .acts .btn{font-size:12px}
+  .btn.delete-armed{background:#c13d30!important;border-color:#ff9c86!important;color:#fff!important;white-space:normal;box-shadow:0 0 0 2px rgba(255,156,134,.2)}
+  @keyframes save-spin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.save-notice.saving .save-icon{animation:none}}
+  @media(max-width:600px){#saveNoticeHost{right:10px;bottom:10px;max-width:calc(100vw - 20px)}.save-notice{max-width:min(340px,calc(100vw - 20px))}}
+  @media print{#saveNoticeHost{display:none!important}}
 </style>
 </head><body>
 <header class="top">
@@ -296,6 +311,7 @@ table.tbl td.top-cell{vertical-align:top}
   var DATA_READY=false, DATA_LOADING=false, CACHE_MODE='', LOAD_ERROR='', LOAD_ID=0;
   var SAVE_KEY='buuda-pending-save-v1', PENDING_SAVE=null, SAVE_BUSY=false, SAVE_PROTECTED=false;
   var SERVER_REVISION=null, SERVER_PHASE='', SAVE_FEEDBACK=null;
+  var LOCAL_PENDING=false, SAVE_NOTICE_TIMER=null, SAVE_WAIT_MESSAGE='', SAVE_WAIT_TIMER=null;
   var SAVE_TIMEOUT=120000; // hết thời gian chờ chỉ là chưa xác nhận, không kết luận chưa ghi
 
   var CACHE_LIMIT=2500000; // giới hạn bản lưu nhẹ, không chứa dữ liệu người thân
@@ -355,7 +371,7 @@ table.tbl td.top-cell{vertical-align:top}
   }
   function clearPendingSave(){
     try{sessionStorage.removeItem(SAVE_KEY)}catch(e){}
-    PENDING_SAVE=null;SAVE_PROTECTED=false;PENDING_DELETED_PHOTOS=[];
+    PENDING_SAVE=null;SAVE_PROTECTED=false;LOCAL_PENDING=false;PENDING_DELETED_PHOTOS=[];
   }
   function pendingBackup(){
     if(!PENDING_SAVE||!S.authed)return;
@@ -366,17 +382,44 @@ table.tbl td.top-cell{vertical-align:top}
   function saveNotice(){
     if(S.mode!=='admin'||!S.authed)return '';
     if(!SAVE_FEEDBACK&&!PENDING_SAVE){
-      if(SERVER_PHASE==='pending')return '<div class="save-notice failed"><strong>Có lần lưu trước trên máy chủ chưa được xác nhận.</strong> Hãy kiểm tra Google Sheets trước khi thực hiện thay đổi mới.</div>';
+      if(SERVER_PHASE==='pending')return '<div class="save-notice failed" role="alert"><span class="save-icon">!</span><strong>Sheet chưa xác nhận lần lưu trước</strong><details><summary>Chi tiết</summary><div class="save-detail">Hãy kiểm tra Google Sheets trước khi thực hiện thay đổi mới.</div></details></div>';
       return '';
     }
     var f=SAVE_FEEDBACK||{kind:'failed',message:'Có dữ liệu đang chờ xác nhận.'};
-    var title=f.kind==='saving'?'Đang lưu dữ liệu lên Google Sheets…':(f.kind==='success'?'Đã lưu thành công lên Google Sheets':'CHƯA XÁC NHẬN LƯU THÀNH CÔNG');
-    var h='<div class="save-notice '+f.kind+'" role="'+(f.kind==='failed'?'alert':'status')+'" aria-live="polite"><strong>'+esc(title)+'</strong>'+esc(f.message||'');
+    if(f.kind==='saving')return '<div class="save-notice saving" role="status"><span class="save-icon" aria-hidden="true"></span><strong>'+esc(SAVE_WAIT_MESSAGE||'Đang lưu lên Sheet…')+'</strong></div>';
+    if(f.kind==='success')return '<div class="save-notice success" role="status"><span class="save-icon" aria-hidden="true">✓</span><strong>Đã lưu lên Sheet</strong></div>';
+    var h='<div class="save-notice failed" role="alert"><span class="save-icon" aria-hidden="true">!</span><strong>Chưa xác nhận lưu lên Sheet</strong><details><summary>Chi tiết / Xử lý</summary><div class="save-detail">'+esc(f.message||'');
     if(PENDING_SAVE){
-      h+='<div style="margin-top:6px">'+esc(SAVE_PROTECTED?'Có bản chờ trong phiên trình duyệt này (F5 vẫn còn); không đóng tab cho đến khi xác nhận.':'Bản chờ chỉ còn trong bộ nhớ trang vì không lưu tạm được vào trình duyệt. KHÔNG tải lại hay đóng tab.')+'</div>';
-      if(!SAVE_BUSY)h+='<div class="acts">'+(!f.conflict?'<button type="button" class="btn primary" data-act="retry-save">Kiểm tra / Lưu lại</button>':'')+'<button type="button" class="btn" data-act="backup-pending">Tải bản sao dữ liệu chờ</button><button type="button" class="btn danger" data-act="discard-pending">Bỏ bản chờ và tải Sheet</button></div>';
+      h+='<div style="margin-top:6px">'+esc(SAVE_PROTECTED?'Bản chờ được giữ trong phiên trình duyệt. Không đóng tab.':'Bản chờ chỉ còn trong bộ nhớ trang. KHÔNG tải lại hay đóng tab.')+'</div>';
+      if(!SAVE_BUSY)h+='<div class="acts">'+(!f.conflict?'<button type="button" class="btn primary" data-act="retry-save">Kiểm tra / Lưu lại</button>':'')+'<button type="button" class="btn" data-act="backup-pending">Tải bản sao</button><button type="button" class="btn danger" data-act="discard-pending">Bỏ bản chờ</button></div><div style="margin-top:6px;font-size:11px">Bỏ bản chờ không hoàn tác dữ liệu đã ghi trên Sheet.</div>';
     }
-    return h+'</div>';
+    return h+'</div></details></div>';
+  }
+  function refreshSaveNotice(){
+    var host=document.getElementById('saveNoticeHost');
+    if(host)host.innerHTML=saveNotice();
+  }
+  function showSaveWait(message){
+    if(!SAVE_BUSY){
+      var det=document.querySelector('#saveNoticeHost details');
+      if(det)det.open=true;
+      return;
+    }
+    SAVE_WAIT_MESSAGE=message||'Đang lưu lên Sheet…';
+    refreshSaveNotice();
+    clearTimeout(SAVE_WAIT_TIMER);
+    SAVE_WAIT_TIMER=setTimeout(function(){SAVE_WAIT_MESSAGE='';if(SAVE_BUSY)refreshSaveNotice()},2600);
+  }
+  function finishSaveNotice(){
+    clearTimeout(SAVE_WAIT_TIMER);SAVE_WAIT_MESSAGE='';
+    refreshSaveNotice();
+    clearTimeout(SAVE_NOTICE_TIMER);
+    if(SAVE_FEEDBACK&&SAVE_FEEDBACK.kind==='success'){
+      var shown=SAVE_FEEDBACK;
+      SAVE_NOTICE_TIMER=setTimeout(function(){
+        if(SAVE_FEEDBACK===shown){SAVE_FEEDBACK=null;refreshSaveNotice()}
+      },3500);
+    }
   }
   function makeSaveId(){
     if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();
@@ -456,6 +499,7 @@ table.tbl td.top-cell{vertical-align:top}
   function save(label){
     // Mỗi lần ghi có một mã riêng, không gửi nhiều snapshot song song.
     if(PENDING_SAVE||SAVE_BUSY)return;
+    LOCAL_PENDING=true;
     PENDING_SAVE={id:makeSaveId(),baseRevision:SERVER_REVISION,db:JSON.parse(JSON.stringify(DB)),deletedPhotos:PENDING_DELETED_PHOTOS.slice(),label:label||'Cập nhật hồ sơ',createdAt:Date.now()};
     keepPendingSave();
     S.msg='';
@@ -464,11 +508,13 @@ table.tbl td.top-cell{vertical-align:top}
 
   function sendPendingSave(){
     if(!PENDING_SAVE||SAVE_BUSY||!S.authed)return;
-    var task=PENDING_SAVE;
+    var task=PENDING_SAVE, localTask=LOCAL_PENDING;
+    clearTimeout(SAVE_NOTICE_TIMER);
     if(!API_URL||typeof task.baseRevision!=='string'){
-      SAVE_FEEDBACK={kind:'failed',message:'Chưa kết nối đúng phiên bản Code.gs. Không gửi dữ liệu. Hãy kiểm tra bản triển khai.'};render();return;
+      SAVE_FEEDBACK={kind:'failed',message:'Chưa kết nối đúng phiên bản Code.gs. Không gửi dữ liệu. Hãy kiểm tra bản triển khai.'};refreshSaveNotice();return;
     }
     SAVE_BUSY=true;SAVE_FEEDBACK={kind:'saving',message:task.label+' — vui lòng chờ máy chủ xác nhận.'};
+    SAVE_WAIT_MESSAGE='';refreshSaveNotice();
     // Hủy quyền cập nhật của yêu cầu đọc cũ nếu đang phục hồi lần lưu sau F5.
     ++LOAD_ID;DATA_LOADING=false;
     var timer,controller=typeof AbortController==='function'?new AbortController():null;
@@ -495,7 +541,13 @@ table.tbl td.top-cell{vertical-align:top}
         SAVE_FEEDBACK={kind:'failed',message:'Mất kết nối hoặc không nhận được phản hồi ('+s(e&&e.message||'lỗi kết nối')+'). Chưa biết Google Sheets đã ghi hay chưa. Hãy kiểm tra/lưu lại cùng lần lưu này.'};
       }).finally(function(){
         clearTimeout(timer);SAVE_BUSY=false;
-        if(S.mode==='admin')render();
+        // Không render lại biểu mẫu đang nhập khi máy chủ trả lời.
+        if(S.mode==='admin'){
+          if(!localTask&&!PENDING_SAVE)render();
+          var ferr=document.getElementById('ferr');
+          if(ferr&&ferr.textContent===SAVE_FORM_WAIT&&!PENDING_SAVE)ferr.textContent='';
+          finishSaveNotice();
+        }
       });
   }
 
@@ -820,7 +872,7 @@ table.tbl td.top-cell{vertical-align:top}
       S.dlg={kind:'pin',html:function(){return '<div class="ov"><form class="dlg" id="pinf" style="max-width:420px"><div class="dlg-hd"><h2>Đăng nhập quản trị</h2></div><label class="lab">Mã quản trị<input type="password" id="focus-first" autocomplete="off"></label><div class="err" id="pinerr"></div><div class="foot"><button type="button" class="btn" data-act="cancelpin">Hủy</button><button class="btn primary" type="submit">Vào quản trị</button></div></form></div>'}};
       return '<div class="empty">Vui lòng đăng nhập quản trị.</div>';
     }
-    if(PENDING_SAVE)return '<div class="empty">Vui lòng xử lý lần lưu đang chờ trước khi tiếp tục nhập, sửa, xóa hoặc in hồ sơ.</div>';
+    if(PENDING_SAVE&&!LOCAL_PENDING)return '<div class="empty">Có bản lưu từ phiên trước. Vui lòng xử lý bản chờ để khôi phục dữ liệu quản trị.</div>';
     if(DATA_READY&&SERVER_REVISION===null)return '<div class="empty">Chưa nhận được mã xác nhận từ Code.gs. Hãy cập nhật Code.gs và tải lại Sheet trước khi quản trị.</div>';
     if(!DATA_READY||DATA_LOADING){
       return '<div class="empty">'+(DATA_LOADING?'Đang tải đầy đủ dữ liệu quản trị. Vui lòng chờ...':'Chưa tải đủ dữ liệu quản trị. Bấm Tải lại Sheet để tiếp tục.')+'</div>';
@@ -1611,11 +1663,12 @@ table.tbl td.top-cell{vertical-align:top}
   }
 
   function render(){
+    resetDeleteConfirm();
     renderHeader();
     var notice=cloudNotice();
     var h='<div class="note" id="cloudNotice"'+(notice?'':' hidden')+'>'+esc(notice)+'</div>';
-    h+=saveNotice();
-    if(S.msg&&!PENDING_SAVE)h+='<div class="note">'+esc(S.msg)+'</div>';
+    h+='<div id="saveNoticeHost">'+saveNotice()+'</div>';
+    if(S.msg)h+='<div class="note">'+esc(S.msg)+'</div>';
     if(S.qrView && S.mode==='devotee'){
       h+=qrReadOnlyView(S.qrView);
     }else{
@@ -1640,6 +1693,7 @@ table.tbl td.top-cell{vertical-align:top}
   var app=document.getElementById('app');
   var ENTRY_FORMS=['recf','personf','rutf','singleposf','bulkf'];
   var explicitSaveForm=null;
+  var SAVE_FORM_WAIT='Đợi Sheet xác nhận lần lưu trước, rồi bấm Lưu lại.';
   function isEntryForm(f){return !!(f&&ENTRY_FORMS.indexOf(f.id)!==-1)}
   function entryFields(f){
     return Array.from(f.querySelectorAll('input,select,textarea')).filter(function(i){
@@ -1684,7 +1738,7 @@ table.tbl td.top-cell{vertical-align:top}
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act;
     if(PENDING_SAVE&&S.authed&&S.mode==='admin'&&['mode','sync','logout'].indexOf(a)!==-1){
-      if(!SAVE_BUSY)window.alert('Còn dữ liệu chưa được xác nhận. Hãy xử lý bản chờ trước khi rời quản trị.');
+      showSaveWait('Đang lưu — vui lòng đợi để rời quản trị');
       return;
     }
     if(a==='mode'){S.qrView=null;S.mode=b.dataset.v;S.dlg=null;S.statCtx=null;S.msg='';render()}
@@ -1693,6 +1747,7 @@ table.tbl td.top-cell{vertical-align:top}
   });
 
   app.addEventListener('input',function(e){
+    resetDeleteConfirm();
     var t=e.target;
     if(t.id==='q'){S.qDraft=t.value;return}
     else if(t.id==='aq'){S.aq=t.value;S.pages[S.tab]=1;clearTimeout(SEARCH_TIMER);SEARCH_TIMER=setTimeout(function(){keepFocus('aq')},220)}
@@ -1721,6 +1776,7 @@ table.tbl td.top-cell{vertical-align:top}
   });
 
   app.addEventListener('change',function(e){
+    resetDeleteConfirm();
     var t=e.target;
     if(t.id==='posStatusSel'){S.posStatus=t.value;S.pages[S.tab==='posHinh'?'posHinh':'posCot']=1;render()}
     else if(t.form&&t.form.id==='recf'&&t.name==='zone'){
@@ -1730,6 +1786,7 @@ table.tbl td.top-cell{vertical-align:top}
     else if(t.classList.contains('rowchk')){S.selectedIds[t.dataset.id]=t.checked}
     else if(t.id==='chkAll'){document.querySelectorAll('.rowchk').forEach(function(c){c.checked=t.checked;S.selectedIds[c.dataset.id]=t.checked})}
     else if(t.id==='photo'&&t.files[0]){
+      if(PENDING_SAVE){t.value='';var pe=document.getElementById('ferr');if(pe)pe.textContent=SAVE_FORM_WAIT;showSaveWait('Đợi Sheet xác nhận trước khi tải ảnh');return;}
       var f=document.getElementById('recf'),code=(f&&f.dataset.id)||'1',recType=(f&&f.dataset.type)||'cot',prev=document.getElementById('pprev'),photoDlg=S.dlg;
       if(!photoDlg||photoDlg.photoPending)return;
       photoDlg.photoPending=true;photoDlg.photoError=false;t.disabled=true;
@@ -1751,22 +1808,54 @@ table.tbl td.top-cell{vertical-align:top}
     }
   });
 
-  function confirmDelete(message){
-    // Hủy hoặc đóng hộp thoại tuyệt đối không được thay đổi dữ liệu hay gọi save().
-    return S.mode==='admin'&&S.authed&&DATA_READY&&!DATA_LOADING&&!PENDING_SAVE&&SERVER_REVISION!==null&&window.confirm(message);
+  // Bấm lần đầu đổi nhãn nút; bấm lại đúng nút mới thực hiện.
+  var DELETE_ARMED=null, DELETE_TIMER=null;
+  function resetDeleteConfirm(){
+    clearTimeout(DELETE_TIMER);
+    if(DELETE_ARMED){
+      var d=DELETE_ARMED;
+      d.button.textContent=d.original;
+      d.button.classList.remove('delete-armed');
+      if(d.title===null)d.button.removeAttribute('title');else d.button.setAttribute('title',d.title);
+      DELETE_ARMED=null;
+    }
   }
+  function armDelete(button,label,description){
+    if(DELETE_ARMED&&DELETE_ARMED.button===button){
+      if(Date.now()-DELETE_ARMED.at<300)return false;
+      resetDeleteConfirm();return true;
+    }
+    resetDeleteConfirm();
+    DELETE_ARMED={button:button,original:button.textContent,title:button.getAttribute('title'),at:Date.now()};
+    button.textContent=label||'Xác nhận xóa';
+    button.title=description||'Bấm lại để xác nhận xóa; bấm ra ngoài để hủy.';
+    button.classList.add('delete-armed');
+    DELETE_TIMER=setTimeout(resetDeleteConfirm,7000);
+    return false;
+  }
+  function confirmDelete(button,label,description){
+    if(!(S.mode==='admin'&&S.authed&&DATA_READY&&!DATA_LOADING&&!PENDING_SAVE&&SERVER_REVISION!==null))return false;
+    return armDelete(button,label,description);
+  }
+  document.addEventListener('click',function(e){
+    if(DELETE_ARMED&&!DELETE_ARMED.button.contains(e.target))resetDeleteConfirm();
+  },true);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')resetDeleteConfirm()});
 
   app.addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act,id=b.dataset.id,type=b.dataset.type;
     if(S.mode==='admin'&&S.authed&&PENDING_SAVE){
-      if(a==='retry-save'&&!SAVE_BUSY&&!(SAVE_FEEDBACK&&SAVE_FEEDBACK.conflict)){sendPendingSave();render();return}
+      if(a==='retry-save'&&!SAVE_BUSY&&!(SAVE_FEEDBACK&&SAVE_FEEDBACK.conflict)){sendPendingSave();return}
       if(a==='backup-pending'&&!SAVE_BUSY){pendingBackup();return}
       if(a==='discard-pending'&&!SAVE_BUSY){
-        if(!window.confirm('Chỉ bỏ bản chờ trên máy, không hoàn tác dữ liệu có thể đã ghi trên Google Sheets. Bạn đã kiểm tra hoặc sao lưu bản chờ chưa?'))return;
-        clearPendingSave();SAVE_FEEDBACK=null;DATA_READY=false;DB=emptyDB();loadCloud();return;
+        if(!armDelete(b,'Xác nhận bỏ','Chỉ bỏ bản chờ trên máy; không hoàn tác dữ liệu đã ghi trên Sheet.'))return;
+        clearPendingSave();SAVE_FEEDBACK=null;DATA_READY=false;DB=emptyDB();S.dlg=null;loadCloud();return;
       }
-      return;
+      if(!LOCAL_PENDING)return;
+      if(['del','delperson','delselected','delrut'].indexOf(a)!==-1){
+        showSaveWait('Đợi Sheet xác nhận trước khi xóa');return;
+      }
     }
     if(a==='save-entry'){submitEntryByButton(b.form);return}
     if(a==='rut-newline'){
@@ -1798,9 +1887,7 @@ table.tbl td.top-cell{vertical-align:top}
       var targetPerson=person(id,type);
       if(!targetPerson)return;
       var linkedCount=recsOfPerson(id,type).length;
-      if(!confirmDelete('Bạn có chắc muốn xóa người thân '+targetPerson.name+' (ID '+id+')?'+
-        (linkedCount?'\n'+linkedCount+' hồ sơ Cốt/Hình liên kết sẽ bị bỏ liên kết người thân, nhưng không bị xóa.':'')+
-        '\nThao tác này sẽ xóa thông tin người thân khỏi dữ liệu.'))return;
+      if(!confirmDelete(b,linkedCount?'Xóa & bỏ liên kết?':'Xác nhận xóa',linkedCount?'Xóa người thân, bỏ liên kết '+linkedCount+' hồ sơ; không xóa hồ sơ.':'Bấm lại để xóa người thân.'))return;
       DB.records.forEach(function(r){if(r.type===type&&String(r.mid)===String(id))r.mid='';});
       setPeopleOf(type,peopleOf(type).filter(function(x){return String(x.id)!==String(id)}));
       if(S.statCtx&&String(S.statCtx.id)===String(id)&&S.statCtx.type===type)S.statCtx=null;
@@ -1816,10 +1903,7 @@ table.tbl td.top-cell{vertical-align:top}
       var selected=recsOfPerson(mid,type).filter(function(r){return ids.indexOf(String(r.id))>-1});
       if(!selected.length){S.msg='Chưa tích chọn hồ sơ nào.';render();return}
       var willRemovePerson=selected.length===recsOfPerson(mid,type).length;
-      if(!confirmDelete('Bạn có chắc muốn xóa '+selected.length+' hồ sơ '+TYPES[type].label+' đã chọn?'+
-        '\nẢnh của hồ sơ cũng sẽ được chuyển vào thùng rác Drive (nếu có).'+
-        (willRemovePerson?'\nNgười thân này cũng sẽ bị xóa vì không còn hồ sơ quản lý.':'')+
-        '\nHãy kiểm tra kỹ trước khi xác nhận.'))return;
+      if(!confirmDelete(b,'Xóa '+selected.length+' hồ sơ'+(willRemovePerson?' + người thân?':'?'), 'Bấm lại để xóa hồ sơ và ảnh (nếu có).'+(willRemovePerson?' Người thân cũng bị xóa.':'')))return;
       selected.forEach(function(r){if(r.photo)PENDING_DELETED_PHOTOS.push({id:r.id,type:r.type,photo:r.photo})});
       var deleteIds=selected.map(function(r){return String(r.id)});
       DB.records=DB.records.filter(function(r){return !(r.type===type&&String(r.mid)===String(mid)&&deleteIds.indexOf(String(r.id))>-1)});
@@ -1834,10 +1918,7 @@ table.tbl td.top-cell{vertical-align:top}
       var target=DB.records.filter(function(x){return x.type===type&&String(x.id)===String(id)})[0];
       if(!target)return;
       var oldP=pos(target.pid,type);
-      if(!confirmDelete('Bạn có chắc muốn xóa hồ sơ '+TYPES[type].label+': '+recName(target)+' (ID '+id+')?'+
-        '\nVị trí: '+posLabel(oldP)+
-        (target.photo?'\nẢnh hồ sơ cũng sẽ được chuyển vào thùng rác Drive.':'')+
-        '\nThao tác này không thể hoàn tác trực tiếp trên website.'))return;
+      if(!confirmDelete(b,'Xác nhận xóa',target.photo?'Bấm lại để xóa hồ sơ và chuyển ảnh vào thùng rác Drive.':'Bấm lại để xóa hồ sơ.'))return;
       if(target.photo)PENDING_DELETED_PHOTOS.push({id:target.id,type:target.type,photo:target.photo});
       DB.records=DB.records.filter(function(x){return !(x.type===type&&String(x.id)===String(id))});
       if(oldP&&!recAt(target.pid,type))setPositionStatus(oldP,type,'free');
@@ -1845,7 +1926,7 @@ table.tbl td.top-cell{vertical-align:top}
       save('Xóa hồ sơ ID '+id+' ('+TYPES[type].label+')');render();
     }
     else if(a==='pickperson'&&S.dlg){var mp=person(id,type);if(!mp)return;S.dlg.personId=mp.id;S.dlg.isNewPerson=false;var f=document.getElementById('recf');if(f)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f.elements['p_'+k])f.elements['p_'+k].value=mp[k]||''});document.getElementById('pModeBadge').textContent='Đang chọn · ID '+mp.id}
-    else if(a==='newperson_in_form'&&S.dlg){var currentForm=document.getElementById('recf');var hasPersonData=!S.dlg.isNewPerson||['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].some(function(k){return currentForm&&currentForm.elements['p_'+k]&&s(currentForm.elements['p_'+k].value)});if(hasPersonData&&!window.confirm('Bạn muốn xóa thông tin người thân đang nhập trên biểu mẫu để tạo mới?\nDữ liệu đã lưu không bị xóa.'))return;var freeId=nextReusablePersonId(peopleOf(type));S.dlg.personId=freeId;S.dlg.isNewPerson=true;var f2=document.getElementById('recf');if(f2)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f2.elements['p_'+k])f2.elements['p_'+k].value=''});document.getElementById('pModeBadge').textContent='Tạo mới · ID '+freeId}
+    else if(a==='newperson_in_form'&&S.dlg){var currentForm=document.getElementById('recf');var hasPersonData=!S.dlg.isNewPerson||['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].some(function(k){return currentForm&&currentForm.elements['p_'+k]&&s(currentForm.elements['p_'+k].value)});if(hasPersonData&&!armDelete(b,'Xác nhận làm mới','Chỉ xóa thông tin trên biểu mẫu, không xóa dữ liệu đã lưu.'))return;var freeId=nextReusablePersonId(peopleOf(type));S.dlg.personId=freeId;S.dlg.isNewPerson=true;var f2=document.getElementById('recf');if(f2)['name','pd','dob','cccd','cccdDate','cccdPlace','addr','phone'].forEach(function(k){if(f2.elements['p_'+k])f2.elements['p_'+k].value=''});document.getElementById('pModeBadge').textContent='Tạo mới · ID '+freeId}
     else if(a==='newrut'){S.dlg=rutDialog({id:nextNumericId(DB.rutCot),name:'',dob:'',cccd:'',cccdDate:'',cccdPlace:'',addr:'',phone:'',items:'',lau:'',day:'',ngayRut:new Date().toLocaleDateString('vi-VN'),reason:''},true);render()}
     else if(a==='viewrut'){
       var vr=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];
@@ -1870,7 +1951,7 @@ table.tbl td.top-cell{vertical-align:top}
     else if(a==='editrut'){var rr=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];if(rr){S.dlg=rutDialog(rr,false);render()}}
     else if(a==='delrut'){
       var targetRut=DB.rutCot.filter(function(x){return String(x.id)===String(id)})[0];
-      if(!targetRut||!confirmDelete('Bạn có chắc muốn xóa phiếu rút #'+id+' của '+targetRut.name+'?\nThao tác này không thể hoàn tác trực tiếp trên website.'))return;
+      if(!targetRut||!confirmDelete(b,'Xác nhận xóa','Bấm lại để xóa phiếu rút.'))return;
       DB.rutCot=DB.rutCot.filter(function(x){return String(x.id)!==String(id)});
       save('Xóa phiếu rút #'+id);render();
     }
@@ -1910,7 +1991,11 @@ table.tbl td.top-cell{vertical-align:top}
         .catch(function(){pinErr.textContent='Không kết nối được máy chủ xác thực.'});
       return;
     }
-    if(S.mode==='admin'&&(PENDING_SAVE||SERVER_REVISION===null||!DATA_READY||DATA_LOADING)){
+    if(S.mode==='admin'&&PENDING_SAVE){
+      if(err)err.textContent=SAVE_FORM_WAIT;
+      showSaveWait('Đợi Sheet xác nhận trước khi lưu tiếp');return;
+    }
+    if(S.mode==='admin'&&(SERVER_REVISION===null||!DATA_READY||DATA_LOADING)){
       if(err)err.textContent='Đang tải dữ liệu đầy đủ. Vui lòng chờ rồi thử lại.';
       return;
     }
