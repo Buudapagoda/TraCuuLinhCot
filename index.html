@@ -330,12 +330,17 @@ table.tbl td.top-cell{vertical-align:top}
     qrView:null
   };
 
-  // Kiểm tra link quét mã QR ?view=stat&type=cot&mid=123
+  // Nhận link QR hoặc tên tìm kiếm từ trang chính của chùa (?q=...).
   function checkUrlParams(){
     try{
       var sp=new URLSearchParams(window.location.search);
       if(sp.get('view')==='stat' && sp.get('mid')){
         S.qrView={type:(sp.get('type')==='hinh'?'hinh':'cot'),mid:sp.get('mid')};
+      }else{
+        var query=s(sp.get('q'));
+        if(query){
+          S.q=query;S.qDraft=query;S.pages.devotee=1;
+        }
       }
     }catch(e){}
   }
