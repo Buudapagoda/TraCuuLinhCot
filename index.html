@@ -106,6 +106,10 @@ input[type=text],input[type=number],input[type=password],input[type=search],sele
 .rn{font-family:var(--font-display);font-size:16.5px;font-weight:600}
 .meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:2px 12px}
 .record-position{font-size:13.5px;margin:4px 0;color:var(--accent);overflow-wrap:anywhere}.record-position span{color:var(--muted);font-weight:400}
+/* Đánh dấu đúng hồ sơ vừa thêm/sửa, không thay đổi bố cục danh sách. */
+.row.recent-record{border-color:#f2d27a;background:#29271b;box-shadow:inset 0 0 0 1px #e0a83b}
+table.tbl tr.recent-record>td{background:#332d1c;border-top:1px solid #e0a83b;border-bottom:1px solid #e0a83b}
+@media(max-width:768px){table.tbl tr.recent-record{border-color:#e0a83b;box-shadow:inset 0 0 0 1px #e0a83b}}
 .preline{white-space:pre-line;background:#121714;border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-top:6px;font-size:13px;color:#F2EFE6}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
 .b-co{background:var(--ok-soft);color:#79D4A6}
@@ -687,6 +691,9 @@ table.tbl td.top-cell{vertical-align:top}
     return false;
   }
 
+  function adminRecordList(type){
+    return DB.records.filter(function(r){return r.type===type&&recMatch(r,S.aq,true)});
+  }
   function paginate(arr,key){var total=arr.length,totalPages=Math.max(1,Math.ceil(total/PAGE_SIZE)),p=Math.min(Math.max(1,S.pages[key]||1),totalPages);S.pages[key]=p;var start=(p-1)*PAGE_SIZE;return{slice:arr.slice(start,start+PAGE_SIZE),page:p,total:total,totalPages:totalPages}}
   function pagerHTML(key,info){
     if(info.totalPages<=1)return '';
@@ -899,11 +906,11 @@ table.tbl td.top-cell{vertical-align:top}
     }else if(S.tab==='rut'){
       h+=rutTab();
     }else{
-      var type=S.tab,rs=DB.records.filter(function(r){return r.type===type&&recMatch(r,S.aq,true)}),pg=paginate(rs,type);
+      var type=S.tab,rs=adminRecordList(type),pg=paginate(rs,type);
       h+='<div class="bar"><h2>Quản lý '+esc(lc(TYPES[type].label))+'</h2><input type="search" id="aq" placeholder="Tìm tên, pháp danh, người thân..." value="'+esc(S.aq)+'" autocomplete="off"><button type="button" class="btn primary" data-act="new" data-type="'+type+'">Thêm '+esc(lc(TYPES[type].label))+' mới</button></div><div class="list">';
       pg.slice.forEach(function(r){
         var m=person(r.mid,r.type),p=pos(r.pid,r.type);
-        h+='<article class="row"><div class="ph">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':esc((s(r.name||'?').split(/\s+/).pop()||'?')[0]))+'</div>'
+        h+='<article class="row"'+reviewRecordAttrs(r)+'><div class="ph">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':esc((s(r.name||'?').split(/\s+/).pop()||'?')[0]))+'</div>'
           +'<div style="min-width:0"><div class="rn">'+esc(recName(r))+' <span class="badge b-type">ID '+esc(r.id)+'</span></div><div class="record-position"><span>Vị trí: </span><strong>'+esc(posLabel(p))+'</strong></div><div class="meta"><span>PD: '+esc(r.pd||'—')+'</span><span>Sinh: '+esc(r.sanh||'—')+'</span><span>Mất: '+esc(r.mat||'—')+'</span><span>'+(m?'<button type="button" class="link-btn" data-act="jump_person" data-type="'+type+'" data-id="'+esc(m.id)+'">NT ID '+esc(m.id)+': '+esc(m.name)+'</button>':'Chưa có NT')+'</span></div></div>'
           +'<div class="side"><span class="badge b-'+r.status+'">'+esc(r.status==='datcho'?'Đặt chỗ':TYPES[type].have)+'</span><span class="acts">'
           +'<button type="button" class="btn small" data-act="edit" data-type="'+type+'" data-id="'+r.id+'">Sửa</button>'
@@ -943,7 +950,7 @@ table.tbl td.top-cell{vertical-align:top}
       +'<div class="tbl-wrap"><table class="tbl"><thead><tr><th><input type="checkbox" id="chkAll"></th><th>ID</th><th>Họ và tên</th><th>Pháp danh</th><th>Năm sinh</th><th>Ngày mất (AL)</th><th>Ngày mất (DL)</th><th>Tuổi</th><th>'+(isHinh?'Tủ':'Lầu')+'</th><th>Dãy</th><th>Ngày KT</th><th>Thao tác</th></tr></thead><tbody>';
     recs.forEach(function(r){
       var p=pos(r.pid,type)||{},checked=!!S.selectedIds[r.id];
-      h+='<tr><td><input type="checkbox" class="rowchk" data-id="'+r.id+'"'+(checked?' checked':'')+'></td>'
+      h+='<tr'+reviewRecordAttrs(r)+'><td><input type="checkbox" class="rowchk" data-id="'+r.id+'"'+(checked?' checked':'')+'></td>'
         +'<td>'+esc(r.id)+'</td><td>'+esc(recName(r))+'</td><td>'+esc(r.pd||'—')+'</td><td>'+esc(r.sanh||'—')+'</td>'
         +'<td>'+esc(r.matAL||'—')+'</td><td>'+esc(r.matDL||'—')+'</td><td>'+esc(r.tuoi||'—')+'</td>'
         +'<td>'+esc(isHinh?(p.tu||'—'):(p.lau||'—'))+'</td><td>'+esc(dayText(p)||'—')+'</td><td>'+esc(r.ngayKT||'—')+'</td>'
@@ -959,10 +966,9 @@ table.tbl td.top-cell{vertical-align:top}
     return h;
   }
 
-  function posTableTab(type){
+  function filteredPositions(type){
     var isHinh=(type==='hinh');
-    var pKey=(isHinh?'posHinh':'posCot');
-    var ps=DB.positions.filter(function(p){
+    return DB.positions.filter(function(p){
       if(p.type!==type)return false;
       var r=recAt(p.id,type);
       var st=r?(r.status==='datcho'?'datcho':'co'):'free';
@@ -979,7 +985,11 @@ table.tbl td.top-cell{vertical-align:top}
       var za=isHinh?(a.tu||''):(a.lau||''), zb=isHinh?(b.tu||''):(b.lau||'');
       return cmp(za,zb)||cmp(a.d,b.d)||(parseSlotNum(a)-parseSlotNum(b));
     });
-    var pg=paginate(ps,pKey);
+  }
+  function posTableTab(type){
+    var isHinh=(type==='hinh');
+    var pKey=(isHinh?'posHinh':'posCot');
+    var ps=filteredPositions(type),pg=paginate(ps,pKey);
     var c=counts(type);
     var zLbl=isHinh?'Tủ':'Lầu';
     var h='<div class="bar" style="justify-content:center;text-align:center"><h2 style="font-size:24px;color:#F7D77B">Danh sách Vị Trí '+(isHinh?'Hình Thờ':'Cốt')+'</h2></div>'
@@ -1003,7 +1013,7 @@ table.tbl td.top-cell{vertical-align:top}
     pg.slice.forEach(function(p){
       var r=recAt(p.id,type);
       var stBadge=r?(r.status==='datcho'?'<span class="badge b-datcho">Đặt chỗ</span>':'<span class="badge b-co">'+esc(TYPES[type].have)+'</span>'):'<span class="badge b-type">Trống</span>';
-      h+='<tr><td class="nowrap" data-label="ID Vị Trí">'+esc(p.id)+'</td>'
+      h+='<tr'+(r?reviewRecordAttrs(r):'')+'><td class="nowrap" data-label="ID Vị Trí">'+esc(p.id)+'</td>'
         +'<td data-label="'+zLbl+'">'+esc(isHinh?(p.tu||'A'):(p.lau||'1'))+'</td>'
         +'<td data-label="Lô số">'+esc(dayText(p)||p.o||'—')+'</td>'
         +'<td data-label="Tình Trạng">'+stBadge+'</td>'
@@ -1662,6 +1672,55 @@ table.tbl td.top-cell{vertical-align:top}
     try{fr.readAsDataURL(file)}catch(e){if(onError)onError(e)}
   }
 
+  // Trỏ tới đúng ID và loại hồ sơ (Cốt/Hình có thể trùng ID).
+  function reviewRecordAttrs(r){
+    return ' data-review-record-type="'+esc(r.type)+'" data-review-record-id="'+esc(r.id)+'"';
+  }
+  function placeSavedRecord(record){
+    var type=record.type,id=String(record.id);
+    var positionTab=type==='hinh'?'posHinh':'pos';
+    var positionKey=type==='hinh'?'posHinh':'posCot';
+    var peopleTabKey=type==='hinh'?'peopleHinh':'peopleCot';
+    clearTimeout(SEARCH_TIMER);
+    // Ưu tiên giữ nguyên tab đang thao tác, kể cả danh sách vị trí và thống kê người thân.
+    if(S.tab===positionTab){
+      var positions=filteredPositions(type);
+      var index=positions.findIndex(function(p){return String(p.id)===String(record.pid)});
+      if(index<0){
+        // Vị trí hoặc tình trạng mới có thể không còn khớp bộ lọc trước khi lưu.
+        S.posStatus='all';S.posQ='';S.posZoneQ='';S.posDayQ='';
+        index=filteredPositions(type).findIndex(function(p){return String(p.id)===String(record.pid)});
+      }
+      if(index>=0){S.pages[positionKey]=Math.floor(index/PAGE_SIZE)+1;return}
+    }
+    if(S.tab===peopleTabKey&&S.statCtx&&S.statCtx.type===type&&String(S.statCtx.id)===String(record.mid)&&person(record.mid,type))return;
+    // Nếu hồ sơ không còn thuộc người thân cũ, mở danh sách Cốt/Hình tương ứng.
+    if(S.tab!==type)S.aq='';
+    S.tab=type;S.statCtx=null;S.selectedIds={};
+    var list=adminRecordList(type);
+    var idx=list.findIndex(function(r){return String(r.id)===id});
+    if(idx<0){
+      // Khi tên/ID tìm kiếm cũ không còn khớp, mở bộ lọc để nhìn thấy hồ sơ mới.
+      S.aq='';
+      idx=adminRecordList(type).findIndex(function(r){return String(r.id)===id});
+    }
+    if(idx>=0)S.pages[type]=Math.floor(idx/PAGE_SIZE)+1;
+  }
+  function reviewSavedRecord(record){
+    placeSavedRecord(record);
+    S.dlg=null;
+    render();
+    var row=Array.from(document.querySelectorAll('#app [data-review-record-id]')).find(function(el){
+      return el.dataset.reviewRecordType===record.type&&el.dataset.reviewRecordId===String(record.id);
+    });
+    if(row){
+      row.classList.add('recent-record');
+      // Chỉ cuộn ngay khi đóng biểu mẫu, không cuộn lần nữa khi Sheet phản hồi.
+      var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      row.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center',inline:'nearest'});
+    }
+  }
+
   function render(){
     resetDeleteConfirm();
     renderHeader();
@@ -2120,7 +2179,7 @@ table.tbl td.top-cell{vertical-align:top}
       if(D.isNew)DB.records.push(nr);
       else if(JSON.stringify(nr)!==JSON.stringify(oldRec))DB.records=DB.records.map(function(x){return x.type===ty2&&String(x.id)===String(rid2)?nr:x});
       // Giữ nguyên giao thức saveAll của Google Apps Script hiện tại.
-      save((D.isNew?'Thêm':'Sửa')+' hồ sơ '+TYPES[ty2].label+' ID '+rid2);S.dlg=null;render();
+      save((D.isNew?'Thêm':'Sửa')+' hồ sơ '+TYPES[ty2].label+' ID '+rid2);reviewSavedRecord(nr);
     }
   });
 
